@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-11-26. Apply alongside harness safety policy and the current
+Policy revision: 2026-11-29. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -118,7 +118,18 @@ may self-approve and merge once the review loop is clean and every other
 required approval is met (apcx-pods: Mark may narrow it). A merge grant never
 covers content: an MR stating a decision Royal reserved as decided (a fee
 number, the FX freeze choice, the load or the work split among people) needs
-his words first. Other company repos and others' branches and MRs keep their
+his words first. Skill mirrors (infinituspay1/apcx-agent-workspace): when a
+skills change is authorized in the surrounding task context (such as a Harbor
+skills merge or rollout), pushing a `maiken/` sync branch, opening the
+`sync(royalaid/skills):` MR, self-approving where eligible, and merging once
+`scripts/sync-from-private.sh --check` (against the published `royalaid/skills`
+mirror revision covered by the task, with no `SKILLS_SRC` override), pre-push
+audits, `mr_waits.py` (no other approver owed and no hold), and Foundry review
+pass need no separate ask, provided the current MR head's entire diff is the
+expected sync from that published mirror revision under `royalaid/skills/`.
+Unrelated edits under `royalaid/skills/` (including company-local files) or
+edits outside `royalaid/skills/` (such as `scripts/` or others' directories)
+keep normal gates. Other company repos and others' branches and MRs keep their
 gates. "All Members" is Royal's own approval;
 `mr_waits.py` must show no other owed and no hold. An ip-gitops merge that only
 pins Royal's own merged work to dev is authorized when the claim the work was
