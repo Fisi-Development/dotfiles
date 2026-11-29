@@ -130,6 +130,7 @@ expected sync from that published mirror revision under `royalaid/skills/`.
 Unrelated edits under `royalaid/skills/` (including company-local files) or
 edits outside `royalaid/skills/` (such as `scripts/` or others' directories)
 keep normal gates. Other company repos and others' branches and MRs keep their
+gates. "All Members" is Royal's own approval;
 `mr_waits.py` must show no other owed and no hold. An ip-gitops merge that only
 pins Royal's own merged work to dev is authorized when the claim the work was
 for is filmed on the live dev site straight after, and the pin is reverted if
