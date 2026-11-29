@@ -121,12 +121,15 @@ number, the FX freeze choice, the load or the work split among people) needs
 his words first. Skill mirrors (infinituspay1/apcx-agent-workspace): when a
 skills change is authorized in the surrounding task context (such as a Harbor
 skills merge or rollout), pushing a `maiken/` sync branch, opening the
-`sync(royalaid/skills):` MR under `royalaid/skills/`, self-approving where
-eligible, and merging once `scripts/sync-from-private.sh --check`, pre-push
+`sync(royalaid/skills):` MR, self-approving where eligible, and merging once
+`scripts/sync-from-private.sh --check` (against the published `royalaid/skills`
+mirror revision covered by the task, with no `SKILLS_SRC` override), pre-push
 audits, `mr_waits.py` (no other approver owed and no hold), and Foundry review
-pass need no separate ask; edits outside `royalaid/skills/` (such as `scripts/`
-or others' directories) keep normal gates. Other company repos and others'
-branches and MRs keep their gates. "All Members" is Royal's own approval;
+pass need no separate ask, provided the current MR head's entire diff is the
+expected sync from that published mirror revision under `royalaid/skills/`.
+Unrelated edits under `royalaid/skills/` (including company-local files) or
+edits outside `royalaid/skills/` (such as `scripts/` or others' directories)
+keep normal gates. Other company repos and others' branches and MRs keep their
 `mr_waits.py` must show no other owed and no hold. An ip-gitops merge that only
 pins Royal's own merged work to dev is authorized when the claim the work was
 for is filmed on the live dev site straight after, and the pin is reverted if
