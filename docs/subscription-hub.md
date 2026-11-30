@@ -81,6 +81,18 @@ need this field added once; the installer preserves existing registered profiles
 Verify discovery with Codex app-server `model/list` and T3's provider catalog,
 since the hub's OpenAI model list alone does not establish picker visibility.
 
+Because the hub pools Codex, Claude, and Antigravity credentials on one port,
+CLIProxyAPI's raw `/v1/models?client_version=...` response includes non-Codex
+models as synthesized Codex entries. Burnbutu enables the local response
+interceptor plugin `codex-models-only` (`/home/royalaid/cliproxyapi/personal/plugins/linux/amd64/codex-models-only.so`,
+source in `/home/royalaid/cliproxyapi/personal/plugins-src/codex-models-only`)
+under `plugins.configs.codex-models-only` in `~/cliproxyapi/personal/config.yaml`.
+It queries `host.auth.models` and filters only Codex catalog responses
+(`{"models": [...]}` on the OpenAI handler) down to models registered under
+`allowed-providers` (default `["codex"]`), leaving standard OpenAI `/v1/models`,
+Anthropic `/v1/models`, Gemini `/v1beta/models`, and all inference routes
+untouched.
+
 ## Windows file permissions
 
 Files that Codex created in the hub homes while running from a Harbor mesh session ended up with empty access lists on both Windows hosts. The T3 probe then failed with "failed to initialize sqlite state runtime" or "Access is denied". To fix it, reset every entry under the hub home to inherit the folder's permissions (`icacls <entry> /reset /T /C`), except `config.toml` and `settings.json`, which keep their owner-only access lists.
