@@ -286,3 +286,9 @@ end
 if test (uname) = Darwin; and test -d "/Library/Application Support/Harbor/purser"
     fish_add_path --append --move --path "/Library/Application Support/Harbor/purser"
 end
+
+# Omarchy sets OMARCHY_PATH in bash's env-bootstrap only; export it in fish too
+# so `omarchy update` and other omarchy-* commands work under a fish login shell.
+if test -d /usr/share/omarchy; and not set -q OMARCHY_PATH
+    set -gx OMARCHY_PATH /usr/share/omarchy
+end
