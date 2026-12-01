@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-11-29. Apply alongside harness safety policy and the current
+Policy revision: 2026-11-30. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -85,10 +85,14 @@ coordination does not constitute independent GLM review. Existing authorized
 Codex subscription implementation routes retain their previous scope.
 
 The same grant covers FireRouter through the same gateway, pinned to
-litellm/accounts/fireworks/routers/firerouter, only for read-only scouting, recon
-and swarm reading (the `scout` role); it never writes deliverables.
-FireRouter does not report which model answered a call;
-that is accepted. The payload limits below apply to it unchanged.
+litellm/accounts/fireworks/routers/firerouter, for read-only scouting, recon
+and swarm reading (the `scout` role), and for test-gated implementation writes
+in both Royal's own repositories and company repositories when a task or swarm
+assigns them (for example `t3-swarm` or `swarm-sweep` build lanes). Every diff
+FireRouter writes must pass its verification checks and a cross-family review
+before the coordinator accepts it; company project gates still apply.
+FireRouter does not report which model answered a call; that is accepted. The
+payload limits below apply to it unchanged.
 
 The grant excludes credentials, secret values, real PII, production data and
 access-granting share links; the configured client may use existing credentials

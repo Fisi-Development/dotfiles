@@ -33,7 +33,7 @@ codex_home = "~/.codex"              # personal ChatGPT login
 [wallets.claude]
 kind = "subscription"
 
-[wallets.company-litellm]             # company gateway verified 2026-10-05; GLM review and FireRouter read-only scouting grants only
+[wallets.company-litellm]             # company gateway verified 2026-10-05; GLM review and FireRouter scout/test-gated write grants
 kind = "metered"
 
 # GPT: CLI through codex exec, work login first, then personal. Native in Codex.
@@ -87,9 +87,10 @@ harness = "opencode"
 provider = "litellm"
 wallet = "company-litellm"
 
-# FireRouter: the same company gateway and payload scope as GLM; read-only
-# scouting, recon and swarm reading only (authorization-policy.md, Royal
-# 2026-11-10; its executor trial ended 2026-11-20).
+# FireRouter: the same company gateway and payload scope as GLM; scouting,
+# recon, swarm reading, and test-gated implementation writes in both personal
+# and company repos with cross-family review (authorization-policy.md, Royal
+# 2026-11-30; Sol remains the default executor role).
 [[routes]]
 family = "firerouter"
 via = "native"

@@ -41,6 +41,9 @@ they were restored; the fifth, a citation, is under "Project action gates".
 - FireRouter uses the `scout` role in `~/.agents/model-policy.toml`.
 - FireRouter grant: Royal, 2026-11-10, for scouting. Its executor trial
   (2026-11-10) ended 2026-11-20, when Royal moved implementers back to Sol.
+  On 2026-11-30 Royal authorized FireRouter for test-gated implementation
+  writes in both personal/Harbor and company repos (Sol remains the default
+  `executor` role).
 - Royal has no Claude work account, which is why unavailable GLM is reported
   rather than replaced with an invented work login.
 
