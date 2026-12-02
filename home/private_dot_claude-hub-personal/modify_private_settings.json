@@ -110,9 +110,9 @@
 {{-     end -}}
 {{-   end -}}
 {{- end -}}
-{{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "Stop" "" "PreToolUse" "^(Bash|PowerShell|Monitor|ScheduleWakeup|Read|Grep|Glob|mcp__t3-code__task_status|mcp__t3-code__delegate_task|mcp__t3-code__watch_pull_request|Agent|Task|Edit|Write|MultiEdit|NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read)$" -}}
+{{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "PreToolUse" "^(Bash|PowerShell|Monitor|ScheduleWakeup|Read|Grep|Glob|mcp__t3-code__task_status|mcp__t3-code__delegate_task|mcp__t3-code__watch_pull_request|Agent|Task|Edit|Write|MultiEdit|NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read)$" -}}
 {{- $lsPresent := stat $lsScript -}}
-{{- range $event := list "SessionStart" "UserPromptSubmit" "PreToolUse" "Stop" -}}
+{{- range $event := list "SessionStart" "UserPromptSubmit" "PreToolUse" -}}
 {{-   $lsEntry := dict "matcher" (index $lsMatchers $event) "hooks" (list (dict "type" "command" "command" $lsCmd "timeout" 10)) -}}
 {{-   $kept := list -}}
 {{-   $placed := false -}}
@@ -211,40 +211,37 @@
 {{-   $_ := set $settings "hooks" $lsHooks -}}
 {{- end -}}
 {{- /*
-  Added 2026-11-27: Harbor's slow-turn-retro Stop hook
-  (~/.harbor/current/tools/slow_turn_retro.py). Present only while Harbor's
-  deployed copy exists. Same block in
-  home/private_dot_claude/modify_settings.json.
+  Retired 2026-12-02: Harbor's blocking Stop hooks (skill-router/scripts/library_steer.py
+  and tools/slow_turn_retro.py) were removed per Royal's ruling because Stop-hook
+  continuations caused duplicate replies. Strip retired handlers one hook at a time so
+  sibling handlers in a mixed Stop group stay intact; drop a group only when empty.
+  Same block in home/private_dot_claude/modify_settings.json.
 */ -}}
-{{- $strScript := printf "%s/.harbor/current/tools/slow_turn_retro.py" $home -}}
-{{- $strCmd := printf "%s \"%s\" hook claude" (ternary "python" "python3" (eq .chezmoi.os "windows")) $strScript -}}
-{{- $strPresent := stat $strScript -}}
-{{- $strEntry := dict "matcher" "" "hooks" (list (dict "type" "command" "command" $strCmd "timeout" 15)) -}}
-{{- $strKept := list -}}
-{{- $strPlaced := false -}}
 {{- if hasKey $lsHooks "Stop" -}}
+{{-   $stopKept := list -}}
 {{-   range $group := index $lsHooks "Stop" -}}
-{{-     $mine := false -}}
+{{-     $groupHooks := list -}}
+{{-     $stale := false -}}
 {{-     range $h := (index $group "hooks") -}}
-{{-       if contains "tools/slow_turn_retro.py" (index $h "command" | default "") -}}
-{{-         $mine = true -}}
+{{-       $cmd := index $h "command" | default "" -}}
+{{-       if or (contains "tools/slow_turn_retro.py" $cmd) (contains "skill-router/scripts/library_steer.py" $cmd) -}}
+{{-         $stale = true -}}
+{{-       else -}}
+{{-         $groupHooks = append $groupHooks $h -}}
 {{-       end -}}
 {{-     end -}}
-{{-     if not $mine -}}
-{{-       $strKept = append $strKept $group -}}
-{{-     else if and $strPresent (not $strPlaced) -}}
-{{-       $strPlaced = true -}}
-{{-       $strKept = append $strKept $strEntry -}}
+{{-     if not $stale -}}
+{{-       $stopKept = append $stopKept $group -}}
+{{-     else if $groupHooks -}}
+{{-       $_ := set $group "hooks" $groupHooks -}}
+{{-       $stopKept = append $stopKept $group -}}
 {{-     end -}}
 {{-   end -}}
-{{- end -}}
-{{- if and $strPresent (not $strPlaced) -}}
-{{-   $strKept = append $strKept $strEntry -}}
-{{- end -}}
-{{- if $strKept -}}
-{{-   $_ := set $lsHooks "Stop" $strKept -}}
-{{- else if hasKey $lsHooks "Stop" -}}
-{{-   $_ := unset $lsHooks "Stop" -}}
+{{-   if $stopKept -}}
+{{-     $_ := set $lsHooks "Stop" $stopKept -}}
+{{-   else -}}
+{{-     $_ := unset $lsHooks "Stop" -}}
+{{-   end -}}
 {{- end -}}
 {{- if $lsHooks -}}
 {{-   $_ := set $settings "hooks" $lsHooks -}}

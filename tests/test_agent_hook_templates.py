@@ -198,29 +198,55 @@ class AgentHookTemplatesTests(unittest.TestCase):
     def test_hub_empty_file_passes_through(self):
         self.assertEqual(render(CLAUDE[1], ''), '')
 
-    def test_slow_turn_retro_stop_hook_registered_across_claude_and_codex(self):
-        for rel in CLAUDE:
-            with self.subTest(template=rel):
-                doc = json.loads(render(rel, '{}'))
-                groups = [
-                    g for g in doc['hooks']['Stop']
-                    if any('tools/slow_turn_retro.py' in h.get('command', '') for h in g['hooks'])
-                ]
-                self.assertEqual(len(groups), 1)
-                self.assertEqual(groups[0]['matcher'], '')
-                self.assertEqual(groups[0]['hooks'][0]['timeout'], 15)
-                self.assertTrue(groups[0]['hooks'][0]['command'].endswith('hook claude'))
-        for rel in CODEX:
-            with self.subTest(template=rel):
-                doc = json.loads(render(rel, '{}'))
-                groups = [
-                    g for g in doc['hooks']['Stop']
-                    if any('tools/slow_turn_retro.py' in h.get('command', '') for h in g['hooks'])
-                ]
-                self.assertEqual(len(groups), 1)
-                self.assertEqual(groups[0]['matcher'], '')
-                self.assertEqual(groups[0]['hooks'][0]['timeout'], 15)
-                self.assertTrue(groups[0]['hooks'][0]['command'].endswith('hook codex'))
+    def test_retired_stop_hooks_are_stripped_and_not_registered(self):
+        unrelated = {'type': 'command', 'command': 'custom-stop-logger', 'timeout': 5}
+        legacy_stop = {
+            'hooks': {
+                'Stop': [
+                    {'matcher': '', 'hooks': [{'type': 'command', 'command': 'telepathica hook stop', 'timeout': 10}]},
+                    {
+                        'matcher': 'custom-matcher',
+                        'hooks': [
+                            unrelated,
+                            {'type': 'command', 'command': 'python3 "/old/.agents/skills/skill-router/scripts/library_steer.py" hook claude', 'timeout': 10},
+                            {'type': 'command', 'command': 'python3 "/old/.harbor/current/tools/slow_turn_retro.py" hook claude', 'timeout': 15},
+                        ],
+                    },
+                    {
+                        'matcher': 'ship-mixed',
+                        'hooks': [
+                            unrelated,
+                            {'type': 'command', 'command': 'python3 "/old/.agents/skills/full-send/scripts/ship_verbs.py" hook claude', 'timeout': 15},
+                            {'type': 'command', 'command': 'python3 "/old/.harbor/current/tools/slow_turn_retro.py" hook claude', 'timeout': 15},
+                        ],
+                    },
+                    {'matcher': '', 'hooks': [{'type': 'command', 'command': 'python3 "/old/.harbor/current/tools/slow_turn_retro.py" hook claude', 'timeout': 15}]},
+                ],
+            },
+        }
+        for rel in CLAUDE + CODEX:
+            for stdin_text in ('{}', json.dumps(legacy_stop)):
+                with self.subTest(template=rel, has_legacy=stdin_text != '{}'):
+                    rendered = render(rel, stdin_text)
+                    doc = json.loads(rendered)
+                    stop_groups = doc.get('hooks', {}).get('Stop', [])
+                    for group in stop_groups:
+                        for hook in group.get('hooks', []):
+                            cmd = hook.get('command', '')
+                            self.assertNotIn('tools/slow_turn_retro.py', cmd)
+                            self.assertNotIn('skill-router/scripts/library_steer.py', cmd)
+                    if stdin_text != '{}':
+                        self.assertTrue(
+                            any('telepathica hook stop' in h.get('command', '') for g in stop_groups for h in g.get('hooks', [])),
+                        )
+                        mixed = [g for g in stop_groups if g.get('matcher') == 'custom-matcher']
+                        self.assertEqual(mixed, [{'matcher': 'custom-matcher', 'hooks': [unrelated]}])
+                        ship_mixed = [g for g in stop_groups if g.get('matcher') == 'ship-mixed']
+                        self.assertEqual(len(ship_mixed), 1)
+                        self.assertEqual(ship_mixed[0]['hooks'][0], unrelated)
+                        self.assertEqual(len(ship_mixed[0]['hooks']), 2)
+                        self.assertIn('full-send/scripts/ship_verbs.py', ship_mixed[0]['hooks'][1]['command'])
+                        self.assertEqual(render(rel, rendered), rendered)
 
 
 if __name__ == '__main__':
