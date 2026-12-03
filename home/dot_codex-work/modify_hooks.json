@@ -78,8 +78,9 @@
   Added 2026-11-11: skill-router's library steer (skills/skill-router,
   library.toml) on SessionStart, UserPromptSubmit and PreToolUse (shell calls,
   subagent and delegate launches, PR watches, T3 thread launches and
-  apply_patch file edits; the matcher is the frozen string from the
-  2026-11-25 skills overhaul and must equal one in Harbor's
+  apply_patch file edits, and the tool-only library entries in Harbor's
+  library_steer.py HOOK_TOOL_NAMES["codex"], widened 2026-12-03); the matcher
+  must equal one in Harbor's
   tools/codex_hook_trust.py LIBRARY_STEER, or Codex skips the hook with no
   error). Library-steer Stop nudges were retired 2026-12-02. Same position rules as the full-send entry above;
   Harbor's tools/codex_hook_trust.py records its trust on rollout.
@@ -126,7 +127,7 @@
 {{-     end -}}
 {{-   end -}}
 {{- end -}}
-{{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "PreToolUse" "^(Bash|PowerShell|exec_command|shell|shell_command|local_shell|unified_exec|collaborationspawn_agent|mcp__t3_code__delegate_task|mcp__t3-code__delegate_task|mcp__t3_code_direct__delegate_task|mcp__t3_code__watch_pull_request|mcp__t3-code__watch_pull_request|apply_patch|mcp__t3_code__t3_thread_launch|mcp__t3-code__t3_thread_launch|mcp__t3_code_direct__t3_thread_launch|mcp__t3_code__t3_thread_read|mcp__t3-code__t3_thread_read|mcp__t3_code_direct__t3_thread_read)$" -}}
+{{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "PreToolUse" "^(Bash|PowerShell|exec_command|shell|shell_command|local_shell|unified_exec|collaborationspawn_agent|mcp__t3_code__delegate_task|mcp__t3-code__delegate_task|mcp__t3_code_direct__delegate_task|mcp__t3_code__watch_pull_request|mcp__t3-code__watch_pull_request|apply_patch|mcp__t3_code__t3_thread_launch|mcp__t3-code__t3_thread_launch|mcp__t3_code_direct__t3_thread_launch|mcp__t3_code__t3_thread_read|mcp__t3-code__t3_thread_read|mcp__t3_code_direct__t3_thread_read|mcp__(t3_code|t3-code|t3_code_direct)__(t3_background_wait|t3_theme_set|(pull_request|ci)_[a-z_]+)|mcp__(harbor-hub|harbor_hub)__(hub__approval_wait|linear__save_comment)|mcp__linear__save_comment)$" -}}
 {{- range $event := list "SessionStart" "UserPromptSubmit" "PreToolUse" -}}
 {{-   $lsEntry := dict "matcher" (index $lsMatchers $event) "hooks" (list (dict "type" "command" "command" $lsCmd "timeout" 10)) -}}
 {{-   $kept := list -}}
