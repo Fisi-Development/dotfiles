@@ -270,6 +270,37 @@ class AgentHookTemplatesTests(unittest.TestCase):
                         self.assertIn('full-send/scripts/ship_verbs.py', ship_mixed[0]['hooks'][1]['command'])
                         self.assertEqual(render(rel, rendered), rendered)
 
+    def test_auspex_post_has_no_t3_background_wait_hook(self):
+        # The mcp_tool hook fired on synchronous calls (`bosun case hold auspex/...`,
+        # any `$?`) with a blank task id, which T3 rejects; the post note now asks
+        # the agent to call t3_background_wait itself (harbor PR 2438).
+        fake = pathlib.Path(_HOME.name) / '.cargo/bin/auspex'
+        fake.parent.mkdir(parents=True, exist_ok=True)
+        fake.touch()
+        self.addCleanup(fake.unlink)
+        old_wait = {
+            'type': 'mcp_tool', 'server': 't3-code', 'tool': 't3_background_wait',
+            'input': {'taskIds': ['${tool_response.backgroundTaskId}']},
+            'if': 'Bash(*auspex* hold *)', 'timeout': 15,
+        }
+        old_post = {'type': 'command', 'command': '"/old/auspex" hook claude post || true',
+                    'if': 'Bash(*auspex* hold *)', 'timeout': 10}
+        legacy = {'hooks': {'PostToolUse': [
+            {'matcher': '^Bash$', 'hooks': [old_post, old_wait]},
+            {'matcher': '^Bash$', 'hooks': [old_wait]},
+        ]}}
+        for rel in CLAUDE:
+            for stdin_text in ('{}', json.dumps(legacy)):
+                with self.subTest(template=rel, has_legacy=stdin_text != '{}'):
+                    rendered = render(rel, stdin_text)
+                    hooks = [h for g in json.loads(rendered)['hooks']['PostToolUse']
+                             for h in g['hooks']]
+                    self.assertFalse([h for h in hooks if 't3_background_wait' in json.dumps(h)])
+                    posts = [h for h in hooks if h.get('command', '').endswith('hook claude post || true')]
+                    self.assertEqual(len(posts), 1, posts)
+                    self.assertIn(str(fake), posts[0]['command'])
+                    self.assertEqual(render(rel, rendered), rendered)
+
 
 if __name__ == '__main__':
     unittest.main()
