@@ -19,8 +19,26 @@ FROZEN_CLAUDE = (
     r'^(Bash|PowerShell|Monitor|ScheduleWakeup|Read|Grep|Glob|'
     r'mcp__t3-code__task_status|mcp__t3-code__delegate_task|'
     r'mcp__t3-code__watch_pull_request|Agent|Task|Edit|Write|MultiEdit|'
-    r'NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read)$'
+    r'NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read|'
+    r'mcp__t3-code__t3_background_wait|mcp__t3-code__t3_theme_set|'
+    r'mcp__t3-code__(pull_request|ci)_[a-z_]+|mcp__harbor-hub__hub__approval_wait|'
+    r'mcp__(harbor-hub__)?linear__save_comment)$'
 )
+# Tool-only library entries (Harbor skills/skill-router/scripts/library_steer.py HOOK_TOOL_NAMES):
+# a library.toml entry that selects on one of these tools never fires unless the matcher admits it.
+CLAUDE_TOOL_ONLY = (
+    'mcp__t3-code__t3_background_wait', 'mcp__t3-code__t3_theme_set', 'mcp__t3-code__pull_request_read',
+    'mcp__t3-code__pull_request_create', 'mcp__t3-code__pull_request_merge', 'mcp__t3-code__ci_logs',
+    'mcp__harbor-hub__hub__approval_wait', 'mcp__harbor-hub__linear__save_comment',
+    'mcp__linear__save_comment',
+)
+CODEX_TOOL_ONLY = (
+    'mcp__t3_code__t3_background_wait', 'mcp__t3-code__t3_theme_set', 'mcp__t3_code_direct__pull_request_read',
+    'mcp__t3_code__pull_request_merge', 'mcp__t3-code__ci_logs', 'mcp__harbor_hub__hub__approval_wait',
+    'mcp__harbor_hub__linear__save_comment', 'mcp__harbor-hub__linear__save_comment', 'mcp__linear__save_comment',
+)
+NOT_TOOL_ONLY = ('mcp__t3-code__unwatch_pull_request', 'mcp__t3-code__read_pull_request_guide',
+                 'mcp__harbor-hub__linear__list_comments', 'mcp__t3_code__unwatch_pull_request')
 FROZEN_CODEX = (
     r'^(Bash|PowerShell|exec_command|shell|shell_command|local_shell|unified_exec|'
     r'collaborationspawn_agent|mcp__t3_code__delegate_task|mcp__t3-code__delegate_task|'
@@ -28,7 +46,9 @@ FROZEN_CODEX = (
     r'mcp__t3-code__watch_pull_request|apply_patch|mcp__t3_code__t3_thread_launch|'
     r'mcp__t3-code__t3_thread_launch|mcp__t3_code_direct__t3_thread_launch|'
     r'mcp__t3_code__t3_thread_read|mcp__t3-code__t3_thread_read|'
-    r'mcp__t3_code_direct__t3_thread_read)$'
+    r'mcp__t3_code_direct__t3_thread_read|'
+    r'mcp__(t3_code|t3-code|t3_code_direct)__(t3_background_wait|t3_theme_set|(pull_request|ci)_[a-z_]+)|'
+    r'mcp__(harbor-hub|harbor_hub)__(hub__approval_wait|linear__save_comment)|mcp__linear__save_comment)$'
 )
 HIDDEN_HOOK = {
     'type': 'command',
@@ -82,9 +102,9 @@ class AgentHookTemplatesTests(unittest.TestCase):
                 self.assertEqual(matcher, FROZEN_CLAUDE)
                 for tool in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit',
                              'mcp__t3-code__t3_thread_launch', 'mcp__t3-code__t3_thread_read',
-                             'Bash', 'Agent'):
+                             'Bash', 'Agent') + CLAUDE_TOOL_ONLY:
                     self.assertIsNotNone(re.fullmatch(matcher, tool), tool)
-                for tool in ('Skill', 'EditX'):
+                for tool in ('Skill', 'EditX') + NOT_TOOL_ONLY:
                     self.assertIsNone(re.fullmatch(matcher, tool), tool)
 
     def test_codex_matcher_is_frozen(self):
@@ -98,8 +118,10 @@ class AgentHookTemplatesTests(unittest.TestCase):
                              'mcp__t3_code_direct__t3_thread_launch',
                              'mcp__t3_code__t3_thread_read',
                              'mcp__t3-code__t3_thread_read',
-                             'mcp__t3_code_direct__t3_thread_read'):
+                             'mcp__t3_code_direct__t3_thread_read') + CODEX_TOOL_ONLY:
                     self.assertIsNotNone(re.fullmatch(matcher, tool), tool)
+                for tool in NOT_TOOL_ONLY:
+                    self.assertIsNone(re.fullmatch(matcher, tool), tool)
                 self.assertEqual(len(group['hooks']), 1)
                 hook = group['hooks'][0]
                 self.assertEqual(hook['timeout'], 10)
