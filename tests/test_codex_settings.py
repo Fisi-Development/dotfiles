@@ -1,0 +1,145 @@
+"""Checks for codex_settings.py, which pins Codex settings in an existing config.toml."""
+
+from contextlib import redirect_stderr, redirect_stdout
+import importlib.util
+import io
+from pathlib import Path
+import tempfile
+import tomllib
+import unittest
+from unittest.mock import patch
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'home/dot_agents/bin/codex_settings.py'
+SEED = Path(__file__).resolve().parents[1] / 'home/dot_codex/create_private_config.toml'
+
+# The shape of DESKTOP-O91444G's live config on 3 Dec 2026: the import switch on inside
+# [desktop], followed by [desktop.*] subtables that must not be mistaken for [desktop].
+LIVE = '''model = "gpt-6"
+project_doc_max_bytes = 131072
+
+[projects.'c:\\users\\gwmai\\git\\harbor']
+trust_level = "trusted"
+
+[desktop]
+show-context-window-usage = true
+external-agent-import-sync-enabled = true
+enabled-reasoning-efforts = [
+    "low",
+    "high",
+]
+
+[desktop.open-in-target-preferences]
+external-agent-import-sync-enabled = true
+
+[desktop.daybreak-enabled]
+value = true
+'''
+
+
+class CodexSettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        spec = importlib.util.spec_from_file_location('codex_settings', SCRIPT)
+        self.script = importlib.util.module_from_spec(spec)
+        with patch.object(Path, 'home', return_value=self.home):
+            spec.loader.exec_module(self.script)
+        self.config = self.home / '.codex/config.toml'
+        self.config.parent.mkdir()
+
+    def write(self, text):
+        # Bytes, so Windows text mode cannot turn the fixture's LF into CRLF.
+        self.config.write_bytes(text.encode('utf-8'))
+
+    def text(self):
+        return self.config.read_bytes().decode('utf-8')
+
+    def run_script(self, *args):
+        out = io.StringIO()
+        with patch('sys.argv', ['codex_settings.py', *args]), redirect_stdout(out), \
+                redirect_stderr(io.StringIO()):
+            code = self.script.main()
+        return code, out.getvalue()
+
+    def parsed(self):
+        return tomllib.loads(self.text())
+
+    def test_turns_off_the_import_switch_in_desktop_only(self):
+        self.write(LIVE)
+        self.assertEqual(self.run_script('--check')[0], 1)
+
+        self.assertEqual(self.run_script()[0], 0)
+
+        data = self.parsed()
+        self.assertIs(data['desktop']['external-agent-import-sync-enabled'], False)
+        # The same key name in a [desktop.*] subtable is someone else's and stays as it was.
+        self.assertIs(data['desktop']['open-in-target-preferences']['external-agent-import-sync-enabled'], True)
+        self.assertEqual(data['desktop']['enabled-reasoning-efforts'], ['low', 'high'])
+        # Only the one line changed.
+        self.assertEqual(self.text(),
+                         LIVE.replace('external-agent-import-sync-enabled = true\nenabled',
+                                      'external-agent-import-sync-enabled = false\nenabled'))
+        code, out = self.run_script('--check')
+        self.assertEqual(code, 0, out)
+
+    def test_check_names_each_setting(self):
+        self.write(LIVE)
+        self.run_script()
+        code, out = self.run_script('--check')
+        self.assertEqual(code, 0, out)
+        self.assertIn('ok  .codex [desktop] external-agent-import-sync-enabled = false', out)
+        self.assertIn('ok  .codex project_doc_max_bytes = 131072', out)
+
+    def test_adds_the_key_to_an_existing_desktop_table(self):
+        self.write('[desktop]\nshow-context-window-usage = true\n\n[desktop.x]\na = 1\n')
+        self.run_script()
+        data = self.parsed()
+        self.assertIs(data['desktop']['external-agent-import-sync-enabled'], False)
+        self.assertEqual(data['desktop']['x'], {'a': 1})
+        self.assertEqual(data['project_doc_max_bytes'], 131072)
+
+    def test_adds_the_desktop_table_when_absent(self):
+        self.write('model = "gpt-6"')
+        self.run_script()
+        data = self.parsed()
+        self.assertEqual(data['model'], 'gpt-6')
+        self.assertIs(data['desktop']['external-agent-import-sync-enabled'], False)
+        self.assertEqual(self.run_script('--check')[0], 0)
+
+    def test_second_run_changes_nothing(self):
+        self.write(LIVE)
+        self.run_script()
+        before = self.config.read_bytes()
+        code, out = self.run_script()
+        self.assertEqual((code, out), (0, ''))
+        self.assertEqual(self.config.read_bytes(), before)
+
+    def test_refuses_to_write_a_file_that_would_not_parse(self):
+        # A [desktop] table defined twice is already invalid; the script must not add to it.
+        broken = '[desktop]\na = 1\n[desktop]\nb = 2\n'
+        self.write(broken)
+        self.run_script()
+        self.assertEqual(self.text(), broken)
+
+    def test_keeps_lf_line_endings(self):
+        self.write(LIVE)
+        self.run_script()
+        self.assertNotIn('\r', self.text())
+
+    def test_keeps_crlf_line_endings_and_adds_crlf_lines(self):
+        # The key is missing, so the script inserts a line; it must end in CRLF too.
+        lf = LIVE.replace('external-agent-import-sync-enabled = true\nenabled', 'enabled')
+        self.write(lf.replace('\n', '\r\n'))
+        self.run_script()
+        text = self.text()
+        self.assertEqual(text.count('\n'), text.count('\r\n'))
+        self.assertIn('external-agent-import-sync-enabled = false\r\n', text)
+        self.assertIs(self.parsed()['desktop']['external-agent-import-sync-enabled'], False)
+
+    def test_seed_keeps_the_import_off(self):
+        seed = tomllib.loads(SEED.read_text(encoding='utf-8'))
+        self.assertIs(seed['desktop']['external-agent-import-sync-enabled'], False)
+
+
+if __name__ == '__main__':
+    unittest.main()
