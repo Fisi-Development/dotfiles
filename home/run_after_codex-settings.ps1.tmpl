@@ -2,4 +2,6 @@
 {{- if eq .chezmoi.os "windows" -}}
 # Runs after every apply: Codex owns config.toml, so the settings are patched in place.
 python "{{ .chezmoi.homeDir }}\.agents\bin\codex_settings.py"
+# PowerShell drops a native command's exit code; pass a refused patch on to chezmoi.
+exit $LASTEXITCODE
 {{ end -}}

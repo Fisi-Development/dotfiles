@@ -173,6 +173,28 @@ class CodexSettingsTests(unittest.TestCase):
             self.assertEqual(self.run_script('--check')[0], 1)
         self.assertEqual(self.text(), LIVE)
 
+    def test_string_values_are_not_ok_and_get_fixed(self):
+        self.write('project_doc_max_bytes = "131072"\n[desktop]\nexternal-agent-import-sync-enabled = "false"\n')
+        code, out = self.run_script('--check')
+        self.assertEqual(code, 1, out)
+        self.assertIn('BAD .codex [desktop] external-agent-import-sync-enabled = "false"', out)
+        self.assertEqual(self.run_script()[0], 0)
+        data = self.parsed()
+        self.assertIs(data['desktop']['external-agent-import-sync-enabled'], False)
+        self.assertEqual(data['project_doc_max_bytes'], 131072)
+        self.assertEqual(self.run_script('--check')[0], 0)
+
+    def test_unrelated_nan_does_not_block_the_patch(self):
+        self.write('other = nan\n' + LIVE)
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertIs(self.parsed()['desktop']['external-agent-import-sync-enabled'], False)
+
+    def test_windows_hook_passes_the_exit_code_on(self):
+        hook = (SCRIPT.parents[2] / 'run_after_codex-settings.ps1.tmpl').read_text(encoding='utf-8')
+        lines = [line.strip() for line in hook.splitlines()]
+        call = next(i for i, line in enumerate(lines) if 'codex_settings.py' in line and line.startswith('python'))
+        self.assertEqual(lines[call + 1:call + 3][-1], 'exit $LASTEXITCODE')
+
     def test_seed_keeps_the_import_off(self):
         seed = tomllib.loads(SEED.read_text(encoding='utf-8'))
         self.assertIs(seed['desktop']['external-agent-import-sync-enabled'], False)

@@ -48,7 +48,19 @@ HEADER = re.compile(r'^\s*\[\s*([^\[\]"\']+?)\s*\]\s*(#.*)?$')
 
 
 def toml(value):
+    if isinstance(value, str):
+        return '"' + value + '"'
     return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def matches(got, want):
+    # Typed: "false" or 0 is not false, and True == 1 must not count.
+    return type(got) is type(want) and got == want
+
+
+def parse(text):
+    # Floats as strings: an unrelated `x = nan` would otherwise never compare equal.
+    return tomllib.loads(text, parse_float=str)
 
 
 def effective(data, table, key):
@@ -87,21 +99,21 @@ def insert(lines, at, new, eol):
 
 
 def patch(path, check):
-    """Return ({label: (got, want)}, ok)."""
+    """Return ({label: (got, want, matches)}, ok)."""
     # newline='' keeps the file's own line endings: text mode would turn every LF into
     # CRLF on Windows when it writes.
     with open(path, encoding='utf-8', newline='') as f:
         text = f.read()
     try:
-        data = tomllib.loads(text)
+        data = parse(text)
     except tomllib.TOMLDecodeError as e:
         print(f'codex-settings: {path} does not parse as TOML ({e}); left alone', file=sys.stderr)
-        return {f'{path.parent.name} {label(t, k)}': (None, toml(w)) for (t, k), w in SETTINGS.items()}, False
+        return {f'{path.parent.name} {label(t, k)}': (None, toml(w), False)
+                for (t, k), w in SETTINGS.items()}, False
     name = path.parent.name
     found = {f'{name} {label(t, k)}': (effective(data, t, k), w) for (t, k), w in SETTINGS.items()}
-    todo = [(t, k, w) for (t, k), w in SETTINGS.items() if effective(data, t, k) != w
-            or type(effective(data, t, k)) is not type(w)]
-    report = {n: (None if g is None else toml(g), toml(w)) for n, (g, w) in found.items()}
+    todo = [(t, k, w) for (t, k), w in SETTINGS.items() if not matches(effective(data, t, k), w)]
+    report = {n: (None if g is None else toml(g), toml(w), matches(g, w)) for n, (g, w) in found.items()}
     if check or not todo:
         return report, True
 
@@ -125,12 +137,12 @@ def patch(path, check):
             insert(lines, len(lines), [eol, f'[{table}]{eol}', line], eol)
     new = ''.join(lines)
     try:
-        result = tomllib.loads(new)
+        result = parse(new)
     except tomllib.TOMLDecodeError:
         result = None
     # The parsed result must be the parsed original with only the wanted values set, so
     # an edit that landed inside a multi-line string, or anywhere else, is never written.
-    expected = tomllib.loads(text)
+    expected = parse(text)
     for table, key, want in todo:
         scope = expected if table is None else expected.setdefault(table, {})
         if isinstance(scope, dict):
@@ -145,7 +157,7 @@ def patch(path, check):
     with open(path, 'w', encoding='utf-8', newline='') as f:
         f.write(new)
     print(f'codex-settings: set {", ".join(label(t, k) for t, k, _ in todo)} in {path}')
-    return {n: (toml(w), toml(w)) for n, (_, w) in found.items()}, True
+    return {n: (toml(w), toml(w), True) for n, (_, w) in found.items()}, True
 
 
 def main():
@@ -163,8 +175,7 @@ def main():
     if not check:
         return 0 if ok else 1
     bad = 0
-    for key, (got, want) in sorted(found.items()):
-        good = got == want
+    for key, (got, want, good) in sorted(found.items()):
         bad += not good
         print(f'{"ok " if good else "BAD"} {key} = {got} (want {want})')
     return 1 if bad else 0
