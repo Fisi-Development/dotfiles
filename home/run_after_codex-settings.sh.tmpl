@@ -1,6 +1,6 @@
-{{- /* Top-level Codex settings (project_doc_max_bytes); see ~/.agents/bin/codex_settings.py. Empty, so skipped, on Windows. */ -}}
+{{- /* Pinned Codex settings (project_doc_max_bytes, [desktop] external-agent-import-sync-enabled); see ~/.agents/bin/codex_settings.py. Empty, so skipped, on Windows. */ -}}
 {{- if ne .chezmoi.os "windows" -}}
 #!/bin/sh
-# Runs after every apply: Codex owns config.toml, so the setting is patched in place.
+# Runs after every apply: Codex owns config.toml, so the settings are patched in place.
 python3 "$HOME/.agents/bin/codex_settings.py"
 {{ end -}}

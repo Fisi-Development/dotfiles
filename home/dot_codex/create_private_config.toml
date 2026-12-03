@@ -277,7 +277,8 @@ runCodexInWindowsSubsystemForLinux = false
 show-context-window-usage = true
 keepRemoteControlAwakeWhilePluggedIn = false
 selected-avatar-id = "pet_6abb4225ad7c81918978adf29961cc74"
-external-agent-import-sync-enabled = true
+# Off: the Claude Code import copied ~/.claude/skills/synced into ~/.agents/skills; codex_settings.py pins it (bosun case own-tools-sync/unknown-writer-copies-claude-ai-synced-skills-into-agents).
+external-agent-import-sync-enabled = false
 appearanceDarkCodeThemeId = "tokyo-night"
 appearanceLightCodeThemeId = "catppuccin"
 enabled-reasoning-efforts = [
