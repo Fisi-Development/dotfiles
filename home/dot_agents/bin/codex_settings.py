@@ -18,6 +18,12 @@ only the keys in SETTINGS, leaving the rest of the file byte for byte.
   (bosun case own-tools-sync/unknown-writer-copies-claude-ai-synced-skills-into-agents,
   Nov-Dec 2026). Royal's skills reach Codex through ~/.agents/skills already.
 
+What counts is the parsed file, not its text: a setting is read with tomllib, the
+patch edits plain `key = value` lines, and the result is written only when parsing
+it gives every setting its wanted value. A file the line patch cannot fix (a quoted
+or dotted key, a table written another way) is left alone and the run exits 1, so
+the chezmoi hook shows it. Needs Python 3.11+ for tomllib.
+
 `--check` prints each setting per config and exits 1 when one is missing or
 wrong.
 """
@@ -27,13 +33,27 @@ from pathlib import Path
 import re
 import sys
 
-# (table, key) -> value as written in TOML. Table None is the top level.
+try:
+    import tomllib
+except ImportError:  # Python before 3.11.
+    tomllib = None
+
+# (table, key) -> wanted value. Table None is the top level.
 SETTINGS = {
-    (None, 'project_doc_max_bytes'): '131072',
-    ('desktop', 'external-agent-import-sync-enabled'): 'false',
+    (None, 'project_doc_max_bytes'): 131072,
+    ('desktop', 'external-agent-import-sync-enabled'): False,
 }
 HOME = Path.home()
-HEADER = re.compile(r'^\s*\[\s*([^\[\]]+?)\s*\]\s*(#.*)?$')
+HEADER = re.compile(r'^\s*\[\s*([^\[\]"\']+?)\s*\]\s*(#.*)?$')
+
+
+def toml(value):
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def effective(data, table, key):
+    scope = data if table is None else data.get(table)
+    return scope.get(key) if isinstance(scope, dict) else None
 
 
 def is_header(line):
@@ -60,73 +80,93 @@ def label(table, key):
     return key if table is None else f'[{table}] {key}'
 
 
+def insert(lines, at, new, eol):
+    if at and not lines[at - 1].endswith('\n'):
+        lines[at - 1] += eol
+    lines[at:at] = new
+
+
 def patch(path, check):
+    """Return ({label: (got, want)}, ok)."""
     # newline='' keeps the file's own line endings: text mode would turn every LF into
     # CRLF on Windows when it writes.
     with open(path, encoding='utf-8', newline='') as f:
-        lines = f.read().splitlines(keepends=True)
+        text = f.read()
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        print(f'codex-settings: {path} does not parse as TOML ({e}); left alone', file=sys.stderr)
+        return {f'{path.parent.name} {label(t, k)}': (None, toml(w)) for (t, k), w in SETTINGS.items()}, False
+    name = path.parent.name
+    found = {f'{name} {label(t, k)}': (effective(data, t, k), w) for (t, k), w in SETTINGS.items()}
+    todo = [(t, k, w) for (t, k), w in SETTINGS.items() if effective(data, t, k) != w
+            or type(effective(data, t, k)) is not type(w)]
+    report = {n: (None if g is None else toml(g), toml(w)) for n, (g, w) in found.items()}
+    if check or not todo:
+        return report, True
+
+    lines = text.splitlines(keepends=True)
     eol = '\r\n' if lines and lines[0].endswith('\r\n') else '\n'
-    found, changed = {}, []
-    for (table, key), want in SETTINGS.items():
-        pattern = re.compile(rf'^\s*{re.escape(key)}\s*=\s*(\S+)')
+    for table, key, want in todo:
+        line = f'{key} = {toml(want)}{eol}'
+        pattern = re.compile(rf'^\s*{re.escape(key)}\s*=')
         span = section(lines, table)
         hit = None if span is None else next(
             (i for i in range(*span) if pattern.match(lines[i])), None)
-        got = pattern.match(lines[hit]).group(1) if hit is not None else None
-        found[f'{path.parent.name} {label(table, key)}'] = (got, want)
-        if check or got == want:
-            continue
-        if lines and not lines[-1].endswith('\n'):
-            lines[-1] += eol
         if hit is not None:
-            lines[hit] = f'{key} = {want}{eol}'
+            lines[hit] = line if lines[hit].endswith('\n') else line.rstrip('\r\n')
         elif span is not None:
             # Insert after the table's last key line, before trailing blank lines.
             at = span[1]
             while at > span[0] and not lines[at - 1].strip():
                 at -= 1
-            lines.insert(at, f'{key} = {want}{eol}')
+            insert(lines, at, [line], eol)
         else:
-            lines.extend([eol, f'[{table}]{eol}', f'{key} = {want}{eol}'])
-        changed.append(label(table, key))
-    if changed:
-        text = ''.join(lines)
-        if not valid(text):
-            print(f'codex-settings: not writing {path}: the patched file does not parse as TOML',
-                  file=sys.stderr)
-            return found
-        with open(path, 'w', encoding='utf-8', newline='') as f:
-            f.write(text)
-        print(f'codex-settings: set {", ".join(changed)} in {path}')
-    return found
-
-
-def valid(text):
+            insert(lines, len(lines), [eol, f'[{table}]{eol}', line], eol)
+    new = ''.join(lines)
     try:
-        import tomllib
-    except ImportError:  # Python before 3.11: skip the parse check.
-        return True
-    try:
-        tomllib.loads(text)
+        result = tomllib.loads(new)
     except tomllib.TOMLDecodeError:
-        return False
-    return True
+        result = None
+    # The parsed result must be the parsed original with only the wanted values set, so
+    # an edit that landed inside a multi-line string, or anywhere else, is never written.
+    expected = tomllib.loads(text)
+    for table, key, want in todo:
+        scope = expected if table is None else expected.setdefault(table, {})
+        if isinstance(scope, dict):
+            scope[key] = want
+        else:  # `desktop = "..."`: no table to put the key in.
+            expected = None
+            break
+    if expected is None or result != expected:
+        print(f'codex-settings: could not set {", ".join(label(t, k) for t, k, _ in todo)} in {path} '
+              'with a line edit; left alone, set it by hand', file=sys.stderr)
+        return report, False
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        f.write(new)
+    print(f'codex-settings: set {", ".join(label(t, k) for t, k, _ in todo)} in {path}')
+    return {n: (toml(w), toml(w)) for n, (_, w) in found.items()}, True
 
 
 def main():
+    if tomllib is None:
+        print('codex-settings: needs Python 3.11+ (tomllib); nothing checked or changed', file=sys.stderr)
+        return 1
     check = '--check' in sys.argv[1:]
-    found = {}
+    found, ok = {}, True
     for home in ('.codex', '.codex-work'):
         path = HOME / home / 'config.toml'
         if path.is_file():
-            found.update(patch(path, check))
+            got, fine = patch(path, check)
+            found.update(got)
+            ok = ok and fine
     if not check:
-        return 0
+        return 0 if ok else 1
     bad = 0
     for key, (got, want) in sorted(found.items()):
-        ok = got == want
-        bad += not ok
-        print(f'{"ok " if ok else "BAD"} {key} = {got} (want {want})')
+        good = got == want
+        bad += not good
+        print(f'{"ok " if good else "BAD"} {key} = {got} (want {want})')
     return 1 if bad else 0
 
 

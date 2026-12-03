@@ -114,13 +114,6 @@ class CodexSettingsTests(unittest.TestCase):
         self.assertEqual((code, out), (0, ''))
         self.assertEqual(self.config.read_bytes(), before)
 
-    def test_refuses_to_write_a_file_that_would_not_parse(self):
-        # A [desktop] table defined twice is already invalid; the script must not add to it.
-        broken = '[desktop]\na = 1\n[desktop]\nb = 2\n'
-        self.write(broken)
-        self.run_script()
-        self.assertEqual(self.text(), broken)
-
     def test_keeps_lf_line_endings(self):
         self.write(LIVE)
         self.run_script()
@@ -135,6 +128,50 @@ class CodexSettingsTests(unittest.TestCase):
         self.assertEqual(text.count('\n'), text.count('\r\n'))
         self.assertIn('external-agent-import-sync-enabled = false\r\n', text)
         self.assertIs(self.parsed()['desktop']['external-agent-import-sync-enabled'], False)
+
+    def assert_left_alone(self, text):
+        """The line patch cannot set this file: it must stay as it was and the run must fail."""
+        self.write(text)
+        self.assertEqual(self.run_script()[0], 1)
+        self.assertEqual(self.text(), text)
+        code, out = self.run_script('--check')
+        self.assertEqual(code, 1, out)
+
+    def test_quoted_table_header_is_left_alone(self):
+        # A line patch would add a second [desktop] table beside ["desktop"].
+        self.assert_left_alone('["desktop"]\nexternal-agent-import-sync-enabled = true\n')
+
+    def test_quoted_key_is_left_alone(self):
+        # A line patch would add a duplicate key beside the quoted one.
+        self.assert_left_alone('[desktop]\n"external-agent-import-sync-enabled" = true\n')
+
+    def test_table_header_inside_a_multiline_string_is_left_alone(self):
+        # The first [desktop] line is string content; editing it would leave the real switch on.
+        self.assert_left_alone('note = """\n[desktop]\nexternal-agent-import-sync-enabled = true\n"""\n'
+                               '[desktop]\nexternal-agent-import-sync-enabled = true\n')
+
+    def test_invalid_file_is_left_alone(self):
+        self.assert_left_alone('[desktop]\na = 1\n[desktop]\nb = 2\n')
+
+    def test_correct_value_with_trailing_comment_is_not_rewritten(self):
+        text = 'project_doc_max_bytes = 131072\n[desktop]\nexternal-agent-import-sync-enabled = false# keep\n'
+        self.write(text)
+        self.assertEqual(self.run_script(), (0, ''))
+        self.assertEqual(self.text(), text)
+        self.assertEqual(self.run_script('--check')[0], 0)
+
+    def test_last_line_without_newline_is_replaced_in_place(self):
+        self.write('project_doc_max_bytes = 131072\n[desktop]\nexternal-agent-import-sync-enabled = true')
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertEqual(self.text(),
+                         'project_doc_max_bytes = 131072\n[desktop]\nexternal-agent-import-sync-enabled = false')
+
+    def test_without_tomllib_nothing_is_written(self):
+        self.write(LIVE)
+        with patch.object(self.script, 'tomllib', None):
+            self.assertEqual(self.run_script()[0], 1)
+            self.assertEqual(self.run_script('--check')[0], 1)
+        self.assertEqual(self.text(), LIVE)
 
     def test_seed_keeps_the_import_off(self):
         seed = tomllib.loads(SEED.read_text(encoding='utf-8'))
