@@ -75,8 +75,8 @@ list above, how to finish a plateaued review loop, and whether a change that
 cross-family review approved is ready. It records the options and its reasoning
 with the work (stage document, PR body or backlog item) and carries on; a
 child, captain or delegate does not hand these back to Royal. A question to
-Royal names the list item above, or the safety-control merge in "Review of
-Royal's own tools", it falls under. An approval that a task, project, harness,
+Royal names what it falls under: an item on the list above, the safety-control
+merge in "Review of Royal's own tools", or the gate that names the approval. An approval that a task, project, harness,
 company or safety-control gate names is never one of these calls.
 
 Grants Royal recorded in Harbor `docs/authorizations.md` hold within their
