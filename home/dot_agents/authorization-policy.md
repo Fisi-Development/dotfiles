@@ -78,7 +78,10 @@ document, PR body or backlog item) and carries on. A child, captain or delegate
 does not hand these back to Royal as questions. Before asking Royal, name the
 list item above, or the safety-control merge in "Review of Royal's own tools",
 that the question falls under. If none fits, the agent decides. Royal
-pre-authorizes these calls; he does not review them.
+pre-authorizes these calls; he does not review them. They apply only within
+existing grants and only after every applicable project, harness and company
+gate is met. They never cover an approval a project's instructions reserve for
+Royal.
 
 Grants Royal recorded in Harbor `docs/authorizations.md` hold within their
 stated scope.
