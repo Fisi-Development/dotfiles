@@ -50,6 +50,10 @@ they were restored; the fifth, a citation, is under "Project action gates".
 ## Review of Royal's own tools
 
 - Royal recorded the Opus and GPT cross-family review decision on 27 Oct 2026.
+- D101 (2 Dec 2026, Harbor PR #2331): Royal authorized exact-head dual-reviewed
+  squash auto-merge for `skills/agent-guard/` and extracted the bosun merge gate
+  into `tools/bosun_merge_gate.py` so routine `tools/bosun_loop.py` PRs merge
+  via `sol-loop`.
 
 ## Project action gates
 
