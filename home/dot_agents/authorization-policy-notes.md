@@ -32,6 +32,15 @@ they were restored; the fifth, a citation, is under "Project action gates".
   of paste-commands, the logged-in browser instead of click-through steps,
   `mesh.py run <host> -- <command>` instead of a key path, a subagent on
   whichever host is awake.
+- Agent judgment calls in Royal's own tools: Royal, 4 Dec 2026, on delegated
+  work and the bosun loop: "the agent has more and better judgment about what's
+  going on than I do. I trust it to solve the problems that it's presented
+  with, especially if it's getting a multifamily review"; and "I don't have the
+  knowledge, context, or necessary understanding to be able to reason about
+  this in a way that will be even marginally effective compared to the LLM just
+  making the decision for me." That day 22 bosun cases waited on him. 17 were
+  stale merge asks, and several were design picks the captain had already made
+  ("my pick: (a)").
 
 ## Authorized company GLM review
 
