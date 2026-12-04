@@ -69,20 +69,15 @@ A status question, a review or a diagnosis that turns up a needed fix is not a
 reason to stop and offer. Report the fix and make it, unless Royal scoped the
 task read-only.
 
-In Royal's own tools, the agent makes the judgment calls the work turns up:
-choosing between designs or fix shapes, accepting a residual risk that is not
-on the list above, deciding how to finish a review loop that has plateaued, and
-judging whether a change that cross-family review approved is ready. The agent
-records the options and its reasoning where the work is recorded (stage
-document, PR body or backlog item) and carries on. A child, captain or delegate
-does not hand these back to Royal as questions. Before asking Royal, name the
-list item above, or the safety-control merge in "Review of Royal's own tools",
-that the question falls under. If none fits and no task, project, harness or
-safety-control gate names an approval for the step, the agent decides. Royal
-pre-authorizes these calls; he does not review them. They apply only within
-existing grants and only after every applicable project, harness and company
-gate is met. They never cover an approval a project's instructions reserve for
-Royal.
+Within work already authorized in Royal's own tools, the agent makes the
+judgment calls it turns up: designs or fix shapes, a residual risk not on the
+list above, how to finish a plateaued review loop, and whether a change that
+cross-family review approved is ready. It records the options and its reasoning
+with the work (stage document, PR body or backlog item) and carries on; a
+child, captain or delegate does not hand these back to Royal. A question to
+Royal names the list item above, or the safety-control merge in "Review of
+Royal's own tools", it falls under. An approval that a task, project, harness,
+company or safety-control gate names is never one of these calls.
 
 Grants Royal recorded in Harbor `docs/authorizations.md` hold within their
 stated scope.
