@@ -301,6 +301,67 @@ class AgentHookTemplatesTests(unittest.TestCase):
                     self.assertIn(str(fake), posts[0]['command'])
                     self.assertEqual(render(rel, rendered), rendered)
 
+    def test_auspex_hook_gate_switches_pre_tool_use_only_when_marker_present(self):
+        fake = pathlib.Path(_HOME.name) / '.cargo/bin/auspex'
+        fake.parent.mkdir(parents=True, exist_ok=True)
+        fake.touch()
+        self.addCleanup(fake.unlink)
+
+        # Without ~/.harbor/auspex-hook-gate.v1, PreToolUse stays on direct Python.
+        for rel in CLAUDE + CODEX:
+            doc = json.loads(render(rel, '{}'))
+            pre_ls = steer_group(doc, 'PreToolUse')['hooks'][0]['command']
+            self.assertNotIn('hook-gate', pre_ls)
+
+        marker = pathlib.Path(_HOME.name) / '.harbor/auspex-hook-gate.v1'
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(str(fake) + '\n', encoding='utf-8')
+        self.addCleanup(marker.unlink)
+
+        for rel in CLAUDE:
+            rendered = render(rel, '{}')
+            doc = json.loads(rendered)
+            pre_ls = steer_group(doc, 'PreToolUse')['hooks'][0]['command']
+            self.assertIn('hook-gate library-steer claude', pre_ls)
+            self.assertIn('skill-router/scripts/library_steer.py', pre_ls)
+            start_ls = steer_group(doc, 'SessionStart')['hooks'][0]['command']
+            self.assertNotIn('hook-gate', start_ls)
+            if rel == CLAUDE[0]:
+                pre_fs = [
+                    h['command']
+                    for g in doc['hooks']['PreToolUse']
+                    for h in g['hooks']
+                    if 'full-send/scripts/ship_verbs.py' in h.get('command', '')
+                ]
+                self.assertEqual(len(pre_fs), 1)
+                self.assertIn('hook-gate ship-verbs claude', pre_fs[0])
+                stop_fs = [
+                    h['command']
+                    for g in doc['hooks']['Stop']
+                    for h in g['hooks']
+                    if 'full-send/scripts/ship_verbs.py' in h.get('command', '')
+                ]
+                self.assertEqual(len(stop_fs), 1)
+                self.assertNotIn('hook-gate', stop_fs[0])
+            self.assertEqual(render(rel, rendered), rendered)
+
+        for rel in CODEX:
+            rendered = render(rel, '{}')
+            doc = json.loads(rendered)
+            pre_ls = steer_group(doc, 'PreToolUse')['hooks'][0]['command']
+            self.assertIn('hook-gate library-steer codex', pre_ls)
+            self.assertIn('skill-router/scripts/library_steer.py', pre_ls)
+            self.assertNotIn('hook-gate', steer_group(doc, 'SessionStart')['hooks'][0]['command'])
+            pre_fs = [
+                h['command']
+                for g in doc['hooks']['PreToolUse']
+                for h in g['hooks']
+                if 'full-send/scripts/ship_verbs.py' in h.get('command', '')
+            ]
+            self.assertEqual(len(pre_fs), 1)
+            self.assertIn('hook-gate ship-verbs codex', pre_fs[0])
+            self.assertEqual(render(rel, rendered), rendered)
+
 
 if __name__ == '__main__':
     unittest.main()

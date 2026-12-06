@@ -52,6 +52,16 @@
 {{-   end -}}
 {{-   $_ := set $settings "skillOverrides" $overrides -}}
 {{- $home := replace "\\" "/" .chezmoi.homeDir -}}
+{{- $axExe := "" -}}
+{{- range list (printf "%s/.cargo/bin/auspex" $home) (printf "%s/.cargo/bin/auspex.exe" $home) (printf "%s/.local/bin/auspex" $home) (printf "%s/.local/bin/auspex.exe" $home) -}}
+{{-   if and (not $axExe) (stat .) -}}
+{{-     $axExe = . -}}
+{{-   end -}}
+{{- end -}}
+{{- if not $axExe -}}
+{{-   $axExe = lookPath "auspex" | default "" | replace "\\" "/" -}}
+{{- end -}}
+{{- $axGateReady := and (ne $axExe "") (stat (printf "%s/.harbor/auspex-hook-gate.v1" $home)) -}}
 {{- /*
   Added 2026-11-11: skill-router's library steer (skills/skill-router,
   library.toml). One script on SessionStart (the library card),
@@ -70,6 +80,10 @@
 */ -}}
 {{- $lsScript := printf "%s/.agents/skills/skill-router/scripts/library_steer.py" $home -}}
 {{- $lsCmd := printf "%s \"%s\" hook claude" (ternary "python" "python3" (eq .chezmoi.os "windows")) $lsScript -}}
+{{- $lsPreCmd := $lsCmd -}}
+{{- if $axGateReady -}}
+{{-   $lsPreCmd = printf "\"%s\" hook-gate library-steer claude \"%s\"" $axExe $lsScript -}}
+{{- end -}}
 {{- $lsHooks := dict -}}
 {{- if hasKey $settings "hooks" -}}
 {{-   $lsHooks = index $settings "hooks" -}}
@@ -115,7 +129,8 @@
 {{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "PreToolUse" "^(Bash|PowerShell|Monitor|ScheduleWakeup|Read|Grep|Glob|mcp__t3-code__task_status|mcp__t3-code__delegate_task|mcp__t3-code__watch_pull_request|Agent|Task|Edit|Write|MultiEdit|NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read|mcp__t3-code__t3_background_wait|mcp__t3-code__t3_theme_set|mcp__t3-code__(pull_request|ci)_[a-z_]+|mcp__harbor-hub__hub__approval_wait|mcp__(harbor-hub__)?linear__save_comment)$" -}}
 {{- $lsPresent := stat $lsScript -}}
 {{- range $event := list "SessionStart" "UserPromptSubmit" "PreToolUse" -}}
-{{-   $lsEntry := dict "matcher" (index $lsMatchers $event) "hooks" (list (dict "type" "command" "command" $lsCmd "timeout" 10)) -}}
+{{-   $lsEventCmd := ternary $lsPreCmd $lsCmd (eq $event "PreToolUse") -}}
+{{-   $lsEntry := dict "matcher" (index $lsMatchers $event) "hooks" (list (dict "type" "command" "command" $lsEventCmd "timeout" 10)) -}}
 {{-   $kept := list -}}
 {{-   $placed := false -}}
 {{-   if hasKey $lsHooks $event -}}
@@ -168,15 +183,6 @@
   installed. Existing entries are replaced in place, missing ones appended. Same block in
   home/private_dot_claude/modify_settings.json.
 */ -}}
-{{- $axExe := "" -}}
-{{- range list (printf "%s/.cargo/bin/auspex" $home) (printf "%s/.cargo/bin/auspex.exe" $home) (printf "%s/.local/bin/auspex" $home) (printf "%s/.local/bin/auspex.exe" $home) -}}
-{{-   if and (not $axExe) (stat .) -}}
-{{-     $axExe = . -}}
-{{-   end -}}
-{{- end -}}
-{{- if not $axExe -}}
-{{-   $axExe = lookPath "auspex" | default "" | replace "\\" "/" -}}
-{{- end -}}
 {{- $axEntries := dict -}}
 {{- if $axExe -}}
 {{-   $axCmd := printf "\"%s\" hook claude" $axExe -}}
