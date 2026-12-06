@@ -18,13 +18,19 @@ To check, run a one-shot session from a folder under home with no CLAUDE.md and 
 | --- | --- | --- |
 | `home/encrypted_AGENTS.md.age` | `~/AGENTS.md` | Shared working agreement |
 | `home/dot_agents/standing-alignment.md` | `~/.agents/standing-alignment.md` | Standing judgment policy reached from Goal ownership |
-| `home/dot_codex/symlink_AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | Link to the shared agreement |
+| `home/private_dot_codex/symlink_AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | Link to the shared agreement |
 | `home/dot_codex-work/AGENTS.md` | `~/.codex-work/AGENTS.md` | Existing authorization pointer plus a scoped reader for the shared Goal ownership section |
 | `home/dot_config/opencode/symlink_AGENTS.md.tmpl` | `~/.config/opencode/AGENTS.md` | Link to the shared agreement |
 | `home/dot_gemini/symlink_AGENTS.md.tmpl` | `~/.gemini/AGENTS.md` | Link to the shared agreement for Antigravity (paired with `GEMINI.md` fleet memory) |
 | `home/private_dot_claude/encrypted_CLAUDE.md.age` | `~/.claude/CLAUDE.md` | Shared import and Claude-specific notes |
 
 The symlink templates use `.chezmoi.homeDir`, so they resolve against each machine's home directory. Changes to the live agreement reach both symlinks immediately, but chezmoi stores a snapshot until the next `add`.
+
+## Codex directory permissions
+
+`home/private_dot_codex` maps to `~/.codex` with mode `0700` so only the owner can access it. Keep the private mapping during rollback: a plain revert would map `~/.codex` back to 0755, and today's own-tools-sync would apply that. Roll back by restoring files under `home/private_dot_codex`, never by reverting the rename. Nothing enforces this until own-tools-sync refuses mode-widening applies (fleet dropout buildout B7).
+
+`~/.config/opencode` and `~/.gemini` are left unchanged here. Once own-tools-sync gains that mode check (B7), its automatic lane will hold them as `mode-would-loosen` until their permissions are audited.
 
 ## Size limits
 

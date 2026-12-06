@@ -14,7 +14,7 @@ CLAUDE = (
     'home/private_dot_claude/modify_settings.json',
     'home/private_dot_claude-hub-personal/modify_private_settings.json',
 )
-CODEX = ('home/dot_codex/modify_hooks.json', 'home/dot_codex-work/modify_hooks.json')
+CODEX = ('home/private_dot_codex/modify_hooks.json', 'home/dot_codex-work/modify_hooks.json')
 FROZEN_CLAUDE = (
     r'^(Bash|PowerShell|Monitor|ScheduleWakeup|Read|Grep|Glob|'
     r'mcp__t3-code__task_status|mcp__t3-code__delegate_task|'
