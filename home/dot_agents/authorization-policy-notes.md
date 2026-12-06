@@ -63,6 +63,13 @@ they were restored; the fifth, a citation, is under "Project action gates".
   squash auto-merge for `skills/agent-guard/` and extracted the bosun merge gate
   into `tools/bosun_merge_gate.py` so routine `tools/bosun_loop.py` PRs merge
   via `sol-loop`.
+- D104 (6 Dec 2026, Harbor PR #2656, merge `fa057bcf5`): Royal moved all
+  remaining Harbor `SAFETY_PATHS` and merge-gate paths into
+  `SECURITY_REVIEW_PATHS` (`SAFETY_PATHS = ()`, `TICK_ONLY_PATHS = ()`) so no
+  Harbor PR stops for his hand-merge once exact-head cross-family + separate
+  security review, `harbor/root-tests`, scoped release gate, and revert gate
+  pass. Non-Harbor safety controls (`authorization-policy` and `dcg`) keep
+  their existing gates.
 
 ## Project action gates
 
