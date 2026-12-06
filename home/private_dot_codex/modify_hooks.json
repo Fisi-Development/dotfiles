@@ -1,6 +1,6 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /*
-  Kept identical in dot_codex/ and dot_codex-work/ (modify templates cannot
+  Kept identical in private_dot_codex/ and dot_codex-work/ (modify templates cannot
   include .chezmoitemplates).
   Codex owns hooks.json (Telepathica, run-meter and Lore installers write it),
   so this passes every entry through and only adds or removes the full-send

@@ -234,7 +234,7 @@
   PreToolUse matcher must admit every name in Harbor's library_steer.py
   HOOK_TOOL_NAMES["claude"] (widened 2026-12-03 for tool-only library
   entries; `library_steer.py doctor` fails `FAIL wiring` on a gap); Codex's
-  twin is in home/dot_codex/modify_hooks.json. It only adds context and never
+  twin is in home/private_dot_codex/modify_hooks.json. It only adds context and never
   blocks.
   Present only while the skill is linked on this host. An existing entry keeps
   its place and gets the current command; a missing one is appended. Same

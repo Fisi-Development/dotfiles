@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'home/dot_agents/bin/codex_settings.py'
-SEED = Path(__file__).resolve().parents[1] / 'home/dot_codex/create_private_config.toml'
+SEED = Path(__file__).resolve().parents[1] / 'home/private_dot_codex/create_private_config.toml'
 
 # The shape of DESKTOP-O91444G's live config on 3 Dec 2026: the import switch on inside
 # [desktop], followed by [desktop.*] subtables that must not be mistaken for [desktop].
