@@ -28,9 +28,9 @@ The symlink templates use `.chezmoi.homeDir`, so they resolve against each machi
 
 ## Codex directory permissions
 
-`home/private_dot_codex` maps to `~/.codex` with mode `0700` so only the owner can access it. Keep the private mapping during rollback. Restore any reverted files under `home/private_dot_codex`.
+`home/private_dot_codex` maps to `~/.codex` with mode `0700` so only the owner can access it. Keep the private mapping during rollback: a plain revert would map `~/.codex` back to 0755, and today's own-tools-sync would apply that. Roll back by restoring files under `home/private_dot_codex`, never by reverting the rename. Nothing enforces this until own-tools-sync refuses mode-widening applies (fleet dropout buildout B7).
 
-The automatic lane holds `~/.config/opencode` and `~/.gemini` as `mode-would-loosen` until their permissions are audited.
+`~/.config/opencode` and `~/.gemini` are left unchanged here. Once own-tools-sync gains that mode check (B7), its automatic lane will hold them as `mode-would-loosen` until their permissions are audited.
 
 ## Size limits
 
