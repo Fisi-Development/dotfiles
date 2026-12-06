@@ -385,6 +385,17 @@ class AgentHookTemplatesTests(unittest.TestCase):
             pre_ls = steer_group(doc, 'PreToolUse')['hooks'][0]['command']
             self.assertNotIn('hook-gate', pre_ls)
 
+        # Claude templates keep direct Python if a custom marker path contains double-quote-unsafe chars ($).
+        dollar = pathlib.Path(_HOME.name) / 'dir$1/auspex'
+        dollar.parent.mkdir(parents=True, exist_ok=True)
+        dollar.touch()
+        self.addCleanup(dollar.unlink)
+        marker.write_text(str(dollar) + '\n', encoding='utf-8')
+        for rel in CLAUDE:
+            doc = json.loads(render(rel, '{}'))
+            pre_ls = steer_group(doc, 'PreToolUse')['hooks'][0]['command']
+            self.assertNotIn('hook-gate', pre_ls)
+
 
 if __name__ == '__main__':
     unittest.main()

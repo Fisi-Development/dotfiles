@@ -56,7 +56,7 @@
 {{- $axMarker := printf "%s/.harbor/auspex-hook-gate.v1" $home -}}
 {{- if stat $axMarker -}}
 {{-   $cand := include $axMarker | trim | replace "\\" "/" -}}
-{{-   if and (ne $cand "") (stat $cand) -}}
+{{-   if and (ne $cand "") (not (regexMatch "[\"$`\\r\\n]" $cand)) (stat $cand) -}}
 {{-     $axGateExe = $cand -}}
 {{-   end -}}
 {{- end -}}
