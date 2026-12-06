@@ -153,20 +153,18 @@
 {{-   end -}}
 {{- end -}}
 {{- /*
-  Locate installed auspex binary early so PreToolUse hooks for full-send and
-  skill-router can route through `auspex hook-gate` once auspex/deploy/install.py
-  has written ~/.harbor/auspex-hook-gate.v1.
+  Use the exact auspex binary recorded in ~/.harbor/auspex-hook-gate.v1 by
+  auspex/deploy/install.py so PreToolUse hooks never bind to a stale binary in
+  another search path.
 */ -}}
-{{- $axExe := "" -}}
-{{- range list (printf "%s/.cargo/bin/auspex" $home) (printf "%s/.cargo/bin/auspex.exe" $home) (printf "%s/.local/bin/auspex" $home) (printf "%s/.local/bin/auspex.exe" $home) -}}
-{{-   if and (not $axExe) (stat .) -}}
-{{-     $axExe = . -}}
+{{- $axGateExe := "" -}}
+{{- $axMarker := printf "%s/.harbor/auspex-hook-gate.v1" $home -}}
+{{- if stat $axMarker -}}
+{{-   $cand := include $axMarker | trim | replace "\\" "/" -}}
+{{-   if and (ne $cand "") (stat $cand) -}}
+{{-     $axGateExe = $cand -}}
 {{-   end -}}
 {{- end -}}
-{{- if not $axExe -}}
-{{-   $axExe = lookPath "auspex" | default "" | replace "\\" "/" -}}
-{{- end -}}
-{{- $axGateReady := and (ne $axExe "") (stat (printf "%s/.harbor/auspex-hook-gate.v1" $home)) -}}
 {{- /*
   Added 2026-10-20: the full-send skill's `.stop` hook (skills/full-send,
   references/stop.md). One script on UserPromptSubmit, PreToolUse and Stop.
@@ -177,8 +175,8 @@
 {{- $fsScript := printf "%s/.agents/skills/full-send/scripts/ship_verbs.py" $home -}}
 {{- $fsCmd := printf "%s \"%s\" hook claude" (ternary "python" "python3" (eq .chezmoi.os "windows")) $fsScript -}}
 {{- $fsPreCmd := $fsCmd -}}
-{{- if $axGateReady -}}
-{{-   $fsPreCmd = printf "\"%s\" hook-gate ship-verbs claude \"%s\"" $axExe $fsScript -}}
+{{- if $axGateExe -}}
+{{-   $fsPreCmd = printf "\"%s\" hook-gate ship-verbs claude \"%s\"" $axGateExe $fsScript -}}
 {{- end -}}
 {{- $fsHooks := dict -}}
 {{- if hasKey $settings "hooks" -}}
@@ -245,8 +243,8 @@
 {{- $lsScript := printf "%s/.agents/skills/skill-router/scripts/library_steer.py" $home -}}
 {{- $lsCmd := printf "%s \"%s\" hook claude" (ternary "python" "python3" (eq .chezmoi.os "windows")) $lsScript -}}
 {{- $lsPreCmd := $lsCmd -}}
-{{- if $axGateReady -}}
-{{-   $lsPreCmd = printf "\"%s\" hook-gate library-steer claude \"%s\"" $axExe $lsScript -}}
+{{- if $axGateExe -}}
+{{-   $lsPreCmd = printf "\"%s\" hook-gate library-steer claude \"%s\"" $axGateExe $lsScript -}}
 {{- end -}}
 {{- $lsHooks := dict -}}
 {{- if hasKey $settings "hooks" -}}
@@ -347,6 +345,15 @@
   installed. Existing entries are replaced in place, missing ones appended. Same block in
   home/private_dot_claude-hub-personal/modify_private_settings.json.
 */ -}}
+{{- $axExe := "" -}}
+{{- range list (printf "%s/.cargo/bin/auspex" $home) (printf "%s/.cargo/bin/auspex.exe" $home) (printf "%s/.local/bin/auspex" $home) (printf "%s/.local/bin/auspex.exe" $home) -}}
+{{-   if and (not $axExe) (stat .) -}}
+{{-     $axExe = . -}}
+{{-   end -}}
+{{- end -}}
+{{- if not $axExe -}}
+{{-   $axExe = lookPath "auspex" | default "" | replace "\\" "/" -}}
+{{- end -}}
 {{- $axEntries := dict -}}
 {{- if $axExe -}}
 {{-   $axCmd := printf "\"%s\" hook claude" $axExe -}}

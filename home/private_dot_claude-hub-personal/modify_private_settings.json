@@ -52,16 +52,14 @@
 {{-   end -}}
 {{-   $_ := set $settings "skillOverrides" $overrides -}}
 {{- $home := replace "\\" "/" .chezmoi.homeDir -}}
-{{- $axExe := "" -}}
-{{- range list (printf "%s/.cargo/bin/auspex" $home) (printf "%s/.cargo/bin/auspex.exe" $home) (printf "%s/.local/bin/auspex" $home) (printf "%s/.local/bin/auspex.exe" $home) -}}
-{{-   if and (not $axExe) (stat .) -}}
-{{-     $axExe = . -}}
+{{- $axGateExe := "" -}}
+{{- $axMarker := printf "%s/.harbor/auspex-hook-gate.v1" $home -}}
+{{- if stat $axMarker -}}
+{{-   $cand := include $axMarker | trim | replace "\\" "/" -}}
+{{-   if and (ne $cand "") (stat $cand) -}}
+{{-     $axGateExe = $cand -}}
 {{-   end -}}
 {{- end -}}
-{{- if not $axExe -}}
-{{-   $axExe = lookPath "auspex" | default "" | replace "\\" "/" -}}
-{{- end -}}
-{{- $axGateReady := and (ne $axExe "") (stat (printf "%s/.harbor/auspex-hook-gate.v1" $home)) -}}
 {{- /*
   Added 2026-11-11: skill-router's library steer (skills/skill-router,
   library.toml). One script on SessionStart (the library card),
@@ -81,8 +79,8 @@
 {{- $lsScript := printf "%s/.agents/skills/skill-router/scripts/library_steer.py" $home -}}
 {{- $lsCmd := printf "%s \"%s\" hook claude" (ternary "python" "python3" (eq .chezmoi.os "windows")) $lsScript -}}
 {{- $lsPreCmd := $lsCmd -}}
-{{- if $axGateReady -}}
-{{-   $lsPreCmd = printf "\"%s\" hook-gate library-steer claude \"%s\"" $axExe $lsScript -}}
+{{- if $axGateExe -}}
+{{-   $lsPreCmd = printf "\"%s\" hook-gate library-steer claude \"%s\"" $axGateExe $lsScript -}}
 {{- end -}}
 {{- $lsHooks := dict -}}
 {{- if hasKey $settings "hooks" -}}
@@ -183,6 +181,15 @@
   installed. Existing entries are replaced in place, missing ones appended. Same block in
   home/private_dot_claude/modify_settings.json.
 */ -}}
+{{- $axExe := "" -}}
+{{- range list (printf "%s/.cargo/bin/auspex" $home) (printf "%s/.cargo/bin/auspex.exe" $home) (printf "%s/.local/bin/auspex" $home) (printf "%s/.local/bin/auspex.exe" $home) -}}
+{{-   if and (not $axExe) (stat .) -}}
+{{-     $axExe = . -}}
+{{-   end -}}
+{{- end -}}
+{{- if not $axExe -}}
+{{-   $axExe = lookPath "auspex" | default "" | replace "\\" "/" -}}
+{{- end -}}
 {{- $axEntries := dict -}}
 {{- if $axExe -}}
 {{-   $axCmd := printf "\"%s\" hook claude" $axExe -}}

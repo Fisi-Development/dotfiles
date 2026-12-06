@@ -362,6 +362,29 @@ class AgentHookTemplatesTests(unittest.TestCase):
             self.assertIn('hook-gate ship-verbs codex', pre_fs[0])
             self.assertEqual(render(rel, rendered), rendered)
 
+        # S1: when the marker names ~/.local/bin/auspex, an older ~/.cargo/bin/auspex must NOT shadow it.
+        local_bin = pathlib.Path(_HOME.name) / '.local/bin/auspex'
+        local_bin.parent.mkdir(parents=True, exist_ok=True)
+        local_bin.touch()
+        self.addCleanup(local_bin.unlink)
+        marker.write_text(str(local_bin) + '\n', encoding='utf-8')
+        for rel in CLAUDE + CODEX:
+            doc = json.loads(render(rel, '{}'))
+            pre_ls = steer_group(doc, 'PreToolUse')['hooks'][0]['command']
+            self.assertIn(str(local_bin), pre_ls)
+            self.assertNotIn(str(fake), pre_ls)
+
+        # Codex rejects a marker pointing outside ~/.cargo/bin or ~/.local/bin and stays on Python.
+        untrusted = pathlib.Path(_HOME.name) / 'other/auspex'
+        untrusted.parent.mkdir(parents=True, exist_ok=True)
+        untrusted.touch()
+        self.addCleanup(untrusted.unlink)
+        marker.write_text(str(untrusted) + '\n', encoding='utf-8')
+        for rel in CODEX:
+            doc = json.loads(render(rel, '{}'))
+            pre_ls = steer_group(doc, 'PreToolUse')['hooks'][0]['command']
+            self.assertNotIn('hook-gate', pre_ls)
+
 
 if __name__ == '__main__':
     unittest.main()
