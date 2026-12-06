@@ -153,6 +153,19 @@
 {{-   end -}}
 {{- end -}}
 {{- /*
+  Use the exact auspex binary recorded in ~/.harbor/auspex-hook-gate.v1 by
+  auspex/deploy/install.py so PreToolUse hooks never bind to a stale binary in
+  another search path.
+*/ -}}
+{{- $axGateExe := "" -}}
+{{- $axMarker := printf "%s/.harbor/auspex-hook-gate.v1" $home -}}
+{{- if stat $axMarker -}}
+{{-   $cand := include $axMarker | trim | replace "\\" "/" -}}
+{{-   if and (ne $cand "") (not (regexMatch "[\"$`\\r\\n]" $cand)) (stat $cand) -}}
+{{-     $axGateExe = $cand -}}
+{{-   end -}}
+{{- end -}}
+{{- /*
   Added 2026-10-20: the full-send skill's `.stop` hook (skills/full-send,
   references/stop.md). One script on UserPromptSubmit, PreToolUse and Stop.
   Present only while the skill is linked on this host: a hook whose script is
@@ -161,14 +174,19 @@
 */ -}}
 {{- $fsScript := printf "%s/.agents/skills/full-send/scripts/ship_verbs.py" $home -}}
 {{- $fsCmd := printf "%s \"%s\" hook claude" (ternary "python" "python3" (eq .chezmoi.os "windows")) $fsScript -}}
+{{- $fsPreCmd := $fsCmd -}}
+{{- if $axGateExe -}}
+{{-   $fsPreCmd = printf "\"%s\" hook-gate ship-verbs claude \"%s\"" $axGateExe $fsScript -}}
+{{- end -}}
 {{- $fsHooks := dict -}}
 {{- if hasKey $settings "hooks" -}}
 {{-   $fsHooks = index $settings "hooks" -}}
 {{- end -}}
-{{- $fsHandler := dict "type" "command" "command" $fsCmd "timeout" 15 -}}
-{{- $fsEntry := dict "matcher" "" "hooks" (list $fsHandler) -}}
 {{- $fsPresent := stat $fsScript -}}
 {{- range $event := list "UserPromptSubmit" "PreToolUse" "Stop" -}}
+{{-   $fsEventCmd := ternary $fsPreCmd $fsCmd (eq $event "PreToolUse") -}}
+{{-   $fsHandler := dict "type" "command" "command" $fsEventCmd "timeout" 15 -}}
+{{-   $fsEntry := dict "matcher" "" "hooks" (list $fsHandler) -}}
 {{-   $kept := list -}}
 {{-   $placed := false -}}
 {{-   if hasKey $fsHooks $event -}}
@@ -224,6 +242,10 @@
 */ -}}
 {{- $lsScript := printf "%s/.agents/skills/skill-router/scripts/library_steer.py" $home -}}
 {{- $lsCmd := printf "%s \"%s\" hook claude" (ternary "python" "python3" (eq .chezmoi.os "windows")) $lsScript -}}
+{{- $lsPreCmd := $lsCmd -}}
+{{- if $axGateExe -}}
+{{-   $lsPreCmd = printf "\"%s\" hook-gate library-steer claude \"%s\"" $axGateExe $lsScript -}}
+{{- end -}}
 {{- $lsHooks := dict -}}
 {{- if hasKey $settings "hooks" -}}
 {{-   $lsHooks = index $settings "hooks" -}}
@@ -269,7 +291,8 @@
 {{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "PreToolUse" "^(Bash|PowerShell|Monitor|ScheduleWakeup|Read|Grep|Glob|mcp__t3-code__task_status|mcp__t3-code__delegate_task|mcp__t3-code__watch_pull_request|Agent|Task|Edit|Write|MultiEdit|NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read|mcp__t3-code__t3_background_wait|mcp__t3-code__t3_theme_set|mcp__t3-code__(pull_request|ci)_[a-z_]+|mcp__harbor-hub__hub__approval_wait|mcp__(harbor-hub__)?linear__save_comment)$" -}}
 {{- $lsPresent := stat $lsScript -}}
 {{- range $event := list "SessionStart" "UserPromptSubmit" "PreToolUse" -}}
-{{-   $lsEntry := dict "matcher" (index $lsMatchers $event) "hooks" (list (dict "type" "command" "command" $lsCmd "timeout" 10)) -}}
+{{-   $lsEventCmd := ternary $lsPreCmd $lsCmd (eq $event "PreToolUse") -}}
+{{-   $lsEntry := dict "matcher" (index $lsMatchers $event) "hooks" (list (dict "type" "command" "command" $lsEventCmd "timeout" 10)) -}}
 {{-   $kept := list -}}
 {{-   $placed := false -}}
 {{-   if hasKey $lsHooks $event -}}

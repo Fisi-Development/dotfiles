@@ -22,17 +22,39 @@
 {{-   $doc = fromJson .chezmoi.stdin -}}
 {{- end -}}
 {{- $home := replace "\\" "/" .chezmoi.homeDir -}}
+{{- $isWin := eq .chezmoi.os "windows" -}}
+{{- /*
+  Use the exact auspex binary recorded in ~/.harbor/auspex-hook-gate.v1 by
+  auspex/deploy/install.py, restricted to Harbor tools/codex_hook_trust.py's
+  trusted locations (~/.cargo/bin, ~/.local/bin) so an older binary in another
+  folder never shadows the upgraded one.
+*/ -}}
+{{- $axGateExe := "" -}}
+{{- $axMarker := printf "%s/.harbor/auspex-hook-gate.v1" $home -}}
+{{- if stat $axMarker -}}
+{{-   $cand := include $axMarker | trim | replace "\\" "/" -}}
+{{-   $trusted := ternary (list (printf "%s/.cargo/bin/auspex.exe" $home) (printf "%s/.local/bin/auspex.exe" $home)) (list (printf "%s/.cargo/bin/auspex" $home) (printf "%s/.local/bin/auspex" $home)) $isWin -}}
+{{-   if and (has $cand $trusted) (stat $cand) -}}
+{{-     $axGateExe = $cand -}}
+{{-   end -}}
+{{- end -}}
 {{- $fsScript := printf "%s/.agents/skills/full-send/scripts/ship_verbs.py" $home -}}
-{{- $fsCmd := printf "%s \"%s\" hook codex" (ternary "python" "python3" (eq .chezmoi.os "windows")) $fsScript -}}
+{{- $fsCmd := printf "%s \"%s\" hook codex" (ternary "python" "python3" $isWin) $fsScript -}}
 {{- $changed := false -}}
 {{- $hooks := dict -}}
 {{- if hasKey $doc "hooks" -}}
 {{-   $hooks = index $doc "hooks" -}}
 {{- end -}}
 {{- $present := stat $fsScript -}}
-{{- $fsHandler := dict "type" "command" "command" $fsCmd "timeout" 15 -}}
-{{- $entry := dict "matcher" "" "hooks" (list $fsHandler) -}}
 {{- range $event := list "UserPromptSubmit" "PreToolUse" "Stop" -}}
+{{-   $fsHandler := dict "type" "command" "command" $fsCmd "timeout" 15 -}}
+{{-   if and $axGateExe (eq $event "PreToolUse") -}}
+{{-     $fsHandler = dict "type" "command" "command" (printf "\"%s\" hook-gate ship-verbs codex \"%s\"" $axGateExe $fsScript) "timeout" 15 -}}
+{{-     if $isWin -}}
+{{-       $_ := set $fsHandler "commandWindows" (printf "& '%s' hook-gate ship-verbs codex '%s'" (replace "'" "''" (replace "/" "\\" $axGateExe)) (replace "'" "''" (replace "/" "\\" $fsScript))) -}}
+{{-     end -}}
+{{-   end -}}
+{{-   $entry := dict "matcher" "" "hooks" (list $fsHandler) -}}
 {{-   $kept := list -}}
 {{-   $placed := false -}}
 {{-   if hasKey $hooks $event -}}
@@ -129,7 +151,14 @@
 {{- end -}}
 {{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "PreToolUse" "^(Bash|PowerShell|exec_command|shell|shell_command|local_shell|unified_exec|collaborationspawn_agent|mcp__t3_code__delegate_task|mcp__t3-code__delegate_task|mcp__t3_code_direct__delegate_task|mcp__t3_code__watch_pull_request|mcp__t3-code__watch_pull_request|apply_patch|mcp__t3_code__t3_thread_launch|mcp__t3-code__t3_thread_launch|mcp__t3_code_direct__t3_thread_launch|mcp__t3_code__t3_thread_read|mcp__t3-code__t3_thread_read|mcp__t3_code_direct__t3_thread_read|mcp__(t3_code|t3-code|t3_code_direct)__(t3_background_wait|t3_theme_set|(pull_request|ci)_[a-z_]+)|mcp__(harbor-hub|harbor_hub)__(hub__approval_wait|linear__save_comment)|mcp__linear__save_comment)$" -}}
 {{- range $event := list "SessionStart" "UserPromptSubmit" "PreToolUse" -}}
-{{-   $lsEntry := dict "matcher" (index $lsMatchers $event) "hooks" (list (dict "type" "command" "command" $lsCmd "timeout" 10)) -}}
+{{-   $lsHandler := dict "type" "command" "command" $lsCmd "timeout" 10 -}}
+{{-   if and $axGateExe (eq $event "PreToolUse") -}}
+{{-     $lsHandler = dict "type" "command" "command" (printf "\"%s\" hook-gate library-steer codex \"%s\"" $axGateExe $lsScript) "timeout" 10 -}}
+{{-     if $isWin -}}
+{{-       $_ := set $lsHandler "commandWindows" (printf "& '%s' hook-gate library-steer codex '%s'" (replace "'" "''" (replace "/" "\\" $axGateExe)) (replace "'" "''" (replace "/" "\\" $lsScript))) -}}
+{{-     end -}}
+{{-   end -}}
+{{-   $lsEntry := dict "matcher" (index $lsMatchers $event) "hooks" (list $lsHandler) -}}
 {{-   $kept := list -}}
 {{-   $placed := false -}}
 {{-   if hasKey $hooks $event -}}
