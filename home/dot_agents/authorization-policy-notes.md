@@ -9,7 +9,7 @@ the policy wins.
 
 ## Keeping the policy within its size limit
 
-The policy has a 17,000-byte limit (Royal, 7 Nov 2026; dotfiles
+The policy has a 20,000-byte limit (raised from 17,000 on 26 Nov 2026; dotfiles
 `tests/test_context_budget.py`, Harbor `config/context-budget.json`), and the
 same test fails once the policy is within 500 bytes of it. An addition that does
 not fit is made by moving explanation from the policy to this file, never by
