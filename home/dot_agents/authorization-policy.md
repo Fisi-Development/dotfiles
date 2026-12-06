@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-12-04. Apply alongside harness safety policy and the current
+Policy revision: 2026-12-06. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -119,17 +119,18 @@ coordinator or wrapping a tool does not clear it.
 In Royal's own repositories, an Opus reviewer on a diff written by a GPT
 executor (Sol) counts as the cross-family review, and the reverse holds too.
 `sol-loop` and the bosun loop may use it when GLM is unavailable. Harbor PRs
-under `skills/agent-guard/` may be squash-merged by agents or the bosun tick
-without waiting for Royal once both a cross-family `sol-loop` review and a
-separate security review approve the exact head (`reviewed_head.py check` and
-`harbor/root-tests` green, `release_watch.py gate` clear), and routine
-`tools/bosun_loop.py` PRs that do not touch `SAFETY_PATHS` may merge via
-`sol-loop`. Other safety controls (`tools/bosun_merge_gate.py`,
-`bosun/loop.toml`, `chit/`, `tools/mesh`, `ops/harbor-hub/mesh`,
-`skills/overnight-profile/`, authorization policy, and `dcg`) still get a
-separate security review and stop at a PR Royal merges. The rule above about
-reporting unavailable GLM instead of substituting Opus covers company work
-only.
+touching `SECURITY_REVIEW_PATHS` (all Harbor safety controls and merge-gate
+code under D104; `SAFETY_PATHS` is empty) may be squash-merged pinned with
+`--match-head-commit <checked-head>` by agents, `harbor_land.py`, `pr-ship`, or
+the bosun tick without waiting for Royal once both a cross-family `sol-loop`
+review (covering every author family) and a separate security review approve
+the exact head with no `-security` `changes` veto on that commit (which holds
+even after a later approval), `reviewed_head.py check` and `harbor/root-tests`
+green, and the scoped release gate and revert gate clear; routine Harbor PRs
+(including `tools/bosun_loop.py`) may merge via `sol-loop`. Non-Harbor safety
+controls (authorization policy and `dcg`) still get a separate security review
+and stop at a PR Royal merges. The rule above about reporting unavailable GLM
+instead of substituting Opus covers company work only.
 
 ## Project action gates
 
