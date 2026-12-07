@@ -1,6 +1,6 @@
 # Maintain shared agent instructions
 
-Edit `~/AGENTS.md` for shared working preferences. Personal Codex and OpenCode use symlinks to that file, and `~/.claude/CLAUDE.md` imports it with `@~/AGENTS.md`.
+Edit `~/AGENTS.md` for shared working preferences. Personal Codex links to that file, and `~/.claude/CLAUDE.md` imports it with `@~/AGENTS.md`. OpenCode uses a regular file at `~/.config/opencode/AGENTS.md` with instructions for headless workers.
 
 ## Why Claude imports `~/AGENTS.md` by its real path
 
@@ -20,11 +20,11 @@ To check, run a one-shot session from a folder under home with no CLAUDE.md and 
 | `home/dot_agents/standing-alignment.md` | `~/.agents/standing-alignment.md` | Standing judgment policy reached from Goal ownership |
 | `home/private_dot_codex/symlink_AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | Link to the shared agreement |
 | `home/dot_codex-work/AGENTS.md` | `~/.codex-work/AGENTS.md` | Existing authorization pointer plus a scoped reader for the shared Goal ownership section |
-| `home/dot_config/opencode/symlink_AGENTS.md.tmpl` | `~/.config/opencode/AGENTS.md` | Link to the shared agreement |
+| `home/dot_config/opencode/AGENTS.md` | `~/.config/opencode/AGENTS.md` | Headless worker instructions |
 | `home/dot_gemini/symlink_AGENTS.md.tmpl` | `~/.gemini/AGENTS.md` | Link to the shared agreement for Antigravity (paired with `GEMINI.md` fleet memory) |
 | `home/private_dot_claude/encrypted_CLAUDE.md.age` | `~/.claude/CLAUDE.md` | Shared import and Claude-specific notes |
 
-The symlink templates use `.chezmoi.homeDir`, so they resolve against each machine's home directory. Changes to the live agreement reach both symlinks immediately, but chezmoi stores a snapshot until the next `add`.
+The symlink templates use `.chezmoi.homeDir`, so they resolve against each machine's home directory. The symlinks point to the live agreement. Chezmoi stores its encrypted snapshot until the next `add`.
 
 ## Codex directory permissions
 
@@ -34,7 +34,7 @@ The symlink templates use `.chezmoi.homeDir`, so they resolve against each machi
 
 ## Size limits
 
-Every session loads the agreement, so it has a size limit Royal set on 7 Nov 2026: 20 KB for `~/AGENTS.md`, 17 KB for the authorization policy (which only the classifiers load in full) and 16 KB for a repository `AGENTS.md`. `tests/test_context_budget.py` fails when a source crosses one, naming the file and its size, and when the policy is within 500 bytes of its limit; it reads the encrypted agreement's length from its age framing, without the key. Move a dated incident or tool recipe to the skill, runbook or decision that owns the topic and leave a one-line pointer, rather than raising a limit (Harbor `meta/plans/2026-11-07-always-loaded-demotion.md` has the moves made so far).
+The limits are 20 KB for `~/AGENTS.md`, 20 KB for the authorization policy, 16 KB for a repository `AGENTS.md`, and 4 KB (4,000 bytes) for the headless OpenCode worker instructions. `tests/test_context_budget.py` names any source that exceeds its limit and checks that the authorization policy has at least 500 bytes of headroom. The test measures the encrypted agreement from its age framing without the key. Move dated incidents and tool recipes to the owning skill, runbook, or decision and leave a one-line pointer. Harbor's `meta/plans/2026-11-07-always-loaded-demotion.md` records earlier moves.
 
 ## Fleet memory
 
@@ -50,17 +50,18 @@ After editing the agreement, update its encrypted source:
 chezmoi add --encrypt ~/AGENTS.md
 ```
 
-To capture changes to either symlink, preserve its type and template the home path:
+Use `--template-symlinks` to capture the Codex symlink. After the OpenCode worker file has been deployed, capture local edits with a plain `chezmoi add`.
 
 ```sh
-chezmoi add --template-symlinks ~/.codex/AGENTS.md ~/.config/opencode/AGENTS.md
+chezmoi add --template-symlinks ~/.codex/AGENTS.md
+chezmoi add ~/.config/opencode/AGENTS.md
 ```
 
 Review the source diff before committing. Keep decrypted instruction snapshots outside the repository.
 
 ## Apply on another machine
 
-Restore the existing age identity before applying encrypted files. Windows also needs permission to create symbolic links, such as Developer Mode or an elevated shell.
+Restore the existing age identity before applying encrypted files. On Windows, creating the Codex symlink requires Developer Mode or an elevated shell.
 
 Review and apply only the instruction targets:
 
@@ -71,7 +72,7 @@ chezmoi apply --parent-dirs ~/AGENTS.md ~/.agents/standing-alignment.md ~/.codex
 chezmoi verify ~/AGENTS.md ~/.agents/standing-alignment.md ~/.codex/AGENTS.md ~/.config/opencode/AGENTS.md ~/.claude/CLAUDE.md
 ```
 
-Use the equivalent home paths in the active host's shell. A broad apply also changes unrelated managed configuration.
+Use the equivalent home paths in the active host's shell. A broad apply also changes unrelated managed configuration. On a host with the old OpenCode symlink, the targeted diff should show chezmoi replacing the link with a regular file at the same path.
 
 OpenCode refreshes global instructions before the next model request. Start a new Codex session to load updated global guidance. Work Codex reads only `## Goal ownership` from `~/AGENTS.md` and the `~/.agents/standing-alignment.md` policy it names, through its own global AGENTS.md. Its other instructions, configuration, and authentication remain separate. The work file is deployed only where the work home exists, under the existing chezmoi ignore rule.
 
