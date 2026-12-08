@@ -16,10 +16,12 @@ light = "gpt/terra@low"              # recon and one-shot mechanical edits; Harb
 scout = "firerouter/router"          # wide read-only scout fan-outs (3+ at once); Harbor research 2026-11-10 scout-bench-opencode: 38.5 and 37 of 40 blind, every verdict right (Royal, 2026-11-10)
 reviewer = "glm/flash"               # company LiteLLM review grant, 2026-10-05; parent reviews deliverables too
 premium = "claude/opus"              # judges, never types: cross-family review of GPT-authored work (2026-11-07, token-spend routing), so Claude keeps review when orchestrator moves to GPT
+security = "gemini/neon"             # cross-family security reviewer (Royal, 2026-12-07); pinned on antigravity
 
 [pins]                               # GPT, Claude, and Grok tiers auto-resolve to the newest slug; pin only to hold one back
 "glm/flash" = "fireworks_ai/accounts/fireworks/models/glm-5p3-flash"
 "firerouter/router" = "accounts/fireworks/routers/firerouter"
+"gemini/neon" = "gemini-4-neon"
 
 # Route order is preference order: the first reachable route for a tier wins.
 [wallets.chatgpt-work]
@@ -35,6 +37,9 @@ kind = "subscription"
 
 [wallets.company-litellm]             # company gateway verified 2026-10-05; GLM review and FireRouter scout/test-gated write grants
 kind = "metered"
+
+[wallets.antigravity]                 # Antigravity subscription for Gemini/Neon security review
+kind = "subscription"
 
 # GPT: CLI through codex exec, work login first, then personal. Native in Codex.
 # No OpenRouter or other metered GPT route.
@@ -104,5 +109,12 @@ via = "cli"
 harness = "opencode"
 provider = "litellm"
 wallet = "company-litellm"
+
+# Gemini/Neon: Antigravity subscription via T3 (pinned in [pins]; no local CLI catalog adapter).
+[[routes]]
+family = "gemini"
+via = "native"
+harness = "antigravity"
+wallet = "antigravity"
 
 # Grok: no routes. The old file said "Do not fall back to ... Grok".
