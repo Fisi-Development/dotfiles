@@ -19,7 +19,7 @@ To check, run a one-shot session from a folder under home with no CLAUDE.md and 
 | `home/encrypted_AGENTS.md.age` | `~/AGENTS.md` | Shared working agreement |
 | `home/dot_agents/standing-alignment.md` | `~/.agents/standing-alignment.md` | Standing judgment policy reached from Goal ownership |
 | `home/private_dot_codex/symlink_AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | Link to the shared agreement |
-| `home/dot_codex-work/AGENTS.md` | `~/.codex-work/AGENTS.md` | Existing authorization pointer plus a scoped reader for the shared Goal ownership section |
+| `home/dot_codex-work/AGENTS.md` | `~/.codex-work/AGENTS.md` | Authorization pointer, inline Goal ownership rule (consulting `standing-alignment.md` on holds/disputes/tradeoffs), and work-safe owner-context rules |
 | `home/dot_config/opencode/AGENTS.md` | `~/.config/opencode/AGENTS.md` | Headless worker instructions |
 | `home/dot_gemini/symlink_AGENTS.md.tmpl` | `~/.gemini/AGENTS.md` | Link to the shared agreement for Antigravity (paired with `GEMINI.md` fleet memory) |
 | `home/private_dot_claude/encrypted_CLAUDE.md.age` | `~/.claude/CLAUDE.md` | Shared import and Claude-specific notes |
@@ -74,7 +74,7 @@ chezmoi verify ~/AGENTS.md ~/.agents/standing-alignment.md ~/.codex/AGENTS.md ~/
 
 Use the equivalent home paths in the active host's shell. A broad apply also changes unrelated managed configuration. On a host with the old OpenCode symlink, the targeted diff should show chezmoi replacing the link with a regular file at the same path.
 
-OpenCode refreshes global instructions before the next model request. Start a new Codex session to load updated global guidance. Work Codex reads only `## Goal ownership` from `~/AGENTS.md` and the `~/.agents/standing-alignment.md` policy it names, through its own global AGENTS.md. Its other instructions, configuration, and authentication remain separate. The work file is deployed only where the work home exists, under the existing chezmoi ignore rule.
+OpenCode refreshes global instructions before the next model request. Start a new Codex session to load updated global guidance. Work Codex carries its own inline Goal ownership summary and points to `~/.agents/standing-alignment.md` only when handling holds, disputes, or reversible-alternative tradeoffs, keeping its other instructions, configuration, and authentication separate without requiring upfront reads of `~/AGENTS.md`. The work file is deployed only where the work home exists, under the existing chezmoi ignore rule.
 
 T3 configures `codex` and `codex_work` as separate provider homes. Updating files alone does not establish that a live provider session reloaded them. For an existing thread, provide a scoped refresh directing it to reread the changed Goal ownership section and applicable skill references, then verify its next action. A fresh session must demonstrate both loading and behavior before claiming activation. Repository-specific instructions still apply.
 
