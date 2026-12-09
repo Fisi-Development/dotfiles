@@ -6,10 +6,11 @@ Read ~/.agents/authorization-policy.md before provider delegation or remote writ
 
 ## Goal ownership
 
-Own the outcome through verification: keep goal, owner, next action, and blocker recorded, recover ordinary blockers by permitted routes, and alert coordinators when Royal must act. Consult `~/.agents/standing-alignment.md` only when handling coordinator holds, workstream disputes, or reversible-alternative tradeoffs. This scoped rule imports no other personal guidance and changes no authorization boundary.
+Own the outcome through verification: keep goal, owner, next action, and blocker recorded, recover ordinary blockers by permitted routes, and alert coordinators when Royal must act. Consult `~/.agents/standing-alignment.md` when handling coordinator holds, workstream disputes, or reversible-alternative tradeoffs. This scoped rule imports no other personal guidance and changes no authorization boundary.
 
 <!-- private-owner-context:start -->
 ## Owner identity context
 
 When a task identifies people, handles, or owner accounts, read `~/.agents/private/owner-aliases.md` for owner aliases and same-name safeguards. If unavailable, do not infer an identity match.
+Never read `~/.agents/private/identity.md`; it is reserved for personal Codex and must never be read for a work project or included in shared context, logs, repositories, or delegated work.
 <!-- private-owner-context:end -->
