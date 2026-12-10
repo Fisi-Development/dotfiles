@@ -429,6 +429,62 @@
 {{-   $_ := set $settings "hooks" $lsHooks -}}
 {{- end -}}
 {{- /*
+  Added 2026-12-09 (Harbor PR #2931, agent-guard 0.5.169): autocancel pending
+  grant requests when a Claude Code session ends cleanly, so abandoned phone
+  cards are withdrawn (or rebound to a surviving subscriber). Wired on
+  SessionEnd (never Stop, which fires every turn while asks still wait).
+  Guarded on grants.py carrying `def cmd_autocancel` so hosts waiting for
+  own-tools-sync never invoke an unknown subcommand. Same block in
+  home/private_dot_claude-hub-personal/modify_private_settings.json.
+*/ -}}
+{{- $acScript := printf "%s/.agents/skills/agent-guard/scripts/grants.py" $home -}}
+{{- $acPresent := false -}}
+{{- if stat $acScript -}}
+{{-   if contains "def cmd_autocancel" (include $acScript) -}}
+{{-     $acPresent = true -}}
+{{-   end -}}
+{{- end -}}
+{{- $acCmd := printf "%s \"%s\" autocancel --hook" (ternary "python" "python3" (eq .chezmoi.os "windows")) $acScript -}}
+{{- $acHandler := dict "type" "command" "command" $acCmd "timeout" 30 -}}
+{{- $acEntry := dict "hooks" (list $acHandler) -}}
+{{- $acKept := list -}}
+{{- $acPlaced := false -}}
+{{- if hasKey $lsHooks "SessionEnd" -}}
+{{-   range $group := index $lsHooks "SessionEnd" -}}
+{{-     $mine := false -}}
+{{-     $groupHooks := list -}}
+{{-     range $h := (index $group "hooks") -}}
+{{-       $cmd := index $h "command" | default "" -}}
+{{-       if and (contains "agent-guard/scripts/grants.py" $cmd) (contains "autocancel" $cmd) -}}
+{{-         $mine = true -}}
+{{-         if and $acPresent (not $acPlaced) -}}
+{{-           $acPlaced = true -}}
+{{-           $groupHooks = append $groupHooks $acHandler -}}
+{{-         end -}}
+{{-       else -}}
+{{-         $groupHooks = append $groupHooks $h -}}
+{{-       end -}}
+{{-     end -}}
+{{-     if not $mine -}}
+{{-       $acKept = append $acKept $group -}}
+{{-     else if $groupHooks -}}
+{{-       $_ := set $group "hooks" $groupHooks -}}
+{{-       $acKept = append $acKept $group -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if and $acPresent (not $acPlaced) -}}
+{{-   $acKept = append $acKept $acEntry -}}
+{{- end -}}
+{{- if $acKept -}}
+{{-   $_ := set $lsHooks "SessionEnd" $acKept -}}
+{{- else if hasKey $lsHooks "SessionEnd" -}}
+{{-   $_ := unset $lsHooks "SessionEnd" -}}
+{{- end -}}
+{{- if $lsHooks -}}
+{{-   $_ := set $settings "hooks" $lsHooks -}}
+{{- end -}}
+{{- /*
   Added 2026-10-29 (skill visibility audit): the AWS agent skills installed on
   2026-10-19 carry about 18,000 of the 36,000 description characters in Claude
   Code's skill listing, which pushed Royal's own skills (own-tools-sync,
