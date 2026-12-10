@@ -16,4 +16,4 @@ Run the exact scoped check or test command in the brief. Report only files you o
 
 ## Authorization and data
 
-Follow `~/.agents/authorization-policy.md`, which OpenCode loads through `opencode.json`. Keep secrets, tokens, credentials, and real PII out of diffs, logs, and artifacts.
+OpenCode loads `~/.agents/opencode-worker-boundary.md` through `opencode.json` or `opencode.jsonc`. Read `~/.agents/authorization-policy.md` for full grants and gates.

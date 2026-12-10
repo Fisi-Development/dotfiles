@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-12-06. Apply alongside harness safety policy and the current
+Policy revision: 2026-12-09. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -116,10 +116,10 @@ coordinator or wrapping a tool does not clear it.
 
 ## Review of Royal's own tools
 
-In Royal's own repositories, an Opus reviewer on a diff written by a GPT
-executor (Sol) counts as the cross-family review, and the reverse holds too.
-`sol-loop` and the bosun loop may use it when GLM is unavailable. Harbor PRs
-touching `SECURITY_REVIEW_PATHS` (all Harbor safety controls and merge-gate
+In Royal's own repositories, a reviewer from a different model family than the
+author counts as cross-family per `~/.agents/model-policy.toml`.
+`sol-loop` and the bosun loop may use this pairing when GLM is unavailable.
+Harbor PRs touching `SECURITY_REVIEW_PATHS` (all Harbor safety controls and merge-gate
 code under D104; `SAFETY_PATHS` is empty) may be squash-merged pinned with
 `--match-head-commit <checked-head>` by agents, `harbor_land.py`, `pr-ship`, or
 the bosun tick without waiting for Royal once both a cross-family `sol-loop`
@@ -220,16 +220,16 @@ stays denied. Existing hard deny and ask controls and project gates still apply.
 
 ## Launch modes
 
-Every agent launch gets its mode up front, by configuration, for every harness
-and repository: Telepathica handoffs, T3 threads and delegated tasks, and
-native subagents.
+Configuration sets launch mode up front for every harness and repository,
+including Telepathica handoffs, T3 threads and delegated tasks, and native
+subagents.
 
-- Full access on a host where agent-guard is installed and current, meaning the
-  installed binary reports the newest released `agent-guard-v*` version, for
-  each harness agent-guard checks. agent-guard then checks every tool call the
-  session makes, and its rules hold in every mode. It checks Claude Code
-  (managed PreToolUse hook), Codex on hosts where its `hooks.json` registers the
-  guard, and OpenCode on hosts where its OpenCode plugin is installed.
+- Full access for guarded harnesses with a current agent-guard. The installed
+  version must meet or exceed the newest accepted `main` build in the root
+  updater's `agent-guard-updater/state.json`. The guard checks every tool call
+  in every mode. It covers Claude Code via managed PreToolUse, Codex with the
+  guard in `hooks.json`, OpenCode with its plugin, and Antigravity with guard
+  >= 0.5.101 and its catch-all PreToolUse hook in every active config.
 - OpenCode gets full access wherever the guard is installed (its version reads)
   and its OpenCode plugin is installed, whether or not the guard is current.
 - Auto on every other host, and wherever the guard's version cannot be read.
@@ -246,7 +246,7 @@ host's configuration starts in full access, on a host where agent-guard is
 current (for OpenCode, installed with its plugin), is not Create Unsafe Agents
 when it runs a harness agent-guard checks there: agent-guard is then a
 per-action gate on every tool call that session makes. The same holds for a T3
-delegated Codex or OpenCode task launched in full access from a full-access
+delegated Codex, OpenCode, or Antigravity task in full access from a full-access
 parent. A full-access session of a harness the guard does not check on that host
 has no such gate, and this sentence does not cover it.
 

@@ -316,6 +316,9 @@ def main():
             instruction(claude_md,pointer)
     oc=home/'.config/opencode'
     if oc.exists():
+        boundary=home/'.agents/opencode-worker-boundary.md'
+        if not boundary.is_file():
+            p.error(f'{boundary} is missing. Apply the dotfiles boundary file with chezmoi first.')
         path=oc/'opencode.jsonc' if (oc/'opencode.jsonc').exists() else oc/'opencode.json'
         old=path.read_text(encoding='utf-8') if path.exists() else '{}\n'; clean=remove_block(old,JSTART,JEND)
         urls=('https://openrouter.ai/api/*','https://api.fireworks.ai/inference/*')
@@ -325,13 +328,15 @@ def main():
             if 'permission' in base or 'permissions' in base: raise ValueError('reconcile earlier JSON permission layer before generating JSONC permissions')
             if re.search(r'"(?:instructions|permission|permissions)"\s*:',clean): raise ValueError(str(path)+': reconcile existing JSONC instructions/permission first')
             pos=object_start(clean)
-            fragment=json.dumps({'instructions':[policy.as_posix()],'permission':{'webfetch':dict.fromkeys(urls,'ask')}},indent=2)[1:-1].strip()
+            fragment=json.dumps({'instructions':[boundary.as_posix()],'permission':{'webfetch':dict.fromkeys(urls,'ask')}},indent=2)[1:-1].strip()
             # Preserve exactly the whitespace outside our block.
             insertion='\n'+JSTART+'\n'+fragment+',\n'+JEND+'\n'
             put(path,clean[:pos+1]+insertion+clean[pos+1:])
         else:
-            d=json.loads(old); existing=d.setdefault('instructions',[])
-            if policy.as_posix() not in existing: existing.append(policy.as_posix())
+            d=json.loads(old)
+            existing=[entry for entry in d.get('instructions',[]) if entry!=policy.as_posix()]
+            if boundary.as_posix() not in existing: existing.append(boundary.as_posix())
+            d['instructions']=existing
             perm=d.setdefault('permission',{}); web=perm.setdefault('webfetch',{})
             if not isinstance(web,dict): raise ValueError('reconcile scalar webfetch permission first')
             for url in urls: web.setdefault(url,'ask')  # Preserve existing deny/ask/allow.
