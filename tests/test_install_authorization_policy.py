@@ -179,6 +179,74 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.run_installer('--apply')['changed_paths'], [])
         self.assertEqual(path.read_text(), installed)
 
+    def test_opencode_json_rejects_malformed_instructions_before_writing(self):
+        telepathica = self.config()
+        original = telepathica.read_bytes()
+        for data, error in (
+            ([], 'JSON object expected'),
+            ({'instructions': self.policy.as_posix()}, 'instructions string list expected'),
+            ({'instructions': {'path': self.policy.as_posix()}}, 'instructions string list expected'),
+            ({'instructions': [self.policy.as_posix(), 1]}, 'instructions string list expected'),
+        ):
+            with self.subTest(data=data):
+                path = self.write('.config/opencode/opencode.json', json.dumps(data))
+                config = path.read_bytes()
+                with self.assertRaises(subprocess.CalledProcessError) as caught:
+                    self.run_installer('--apply')
+                self.assertIn(str(path) + ': ' + error, caught.exception.stderr)
+                self.assertEqual(path.read_bytes(), config)
+                self.assertEqual(telepathica.read_bytes(), original)
+                self.assertEqual(list(path.parent.iterdir()), [path])
+                self.assertFalse((self.home / '.agents/authorization-adapter-state.json').exists())
+
+    def test_opencode_json_migrates_path_variants(self):
+        policy = self.policy.as_posix()
+        boundary = self.boundary.as_posix()
+        url = 'file://' + policy
+        unrelated = r'~\elsewhere\authorization-policy.md'
+        instructions = [url, '~/.agents/authorization-policy.md', policy.upper(),
+                        policy.replace('/', '\\'), boundary.upper(), unrelated,
+                        '~/.agents/opencode-worker-boundary.md', boundary]
+        path = self.write('.config/opencode/opencode.json', json.dumps({'instructions': instructions}))
+
+        self.run_installer('--apply')
+
+        self.assertEqual(json.loads(path.read_bytes())['instructions'], [url, boundary, unrelated])
+        self.assertEqual(self.run_installer()['changed_paths'], [])
+
+    def test_opencode_json_migrates_symlinked_policy(self):
+        alias = self.policy.with_name('policy-link.md')
+        try:
+            alias.symlink_to(self.policy)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) != 1314:
+                raise
+            self.skipTest('Creating symlinks requires developer mode or elevation')
+        path = self.write('.config/opencode/opencode.json',
+                          json.dumps({'instructions': [alias.as_posix(), 'custom.md']}))
+
+        self.run_installer('--apply')
+
+        self.assertEqual(json.loads(path.read_bytes())['instructions'], ['custom.md', self.boundary.as_posix()])
+        self.assertTrue(alias.is_symlink())
+
+    def test_opencode_invalid_boundary_preserves_policy_entry_and_writes_nothing(self):
+        path = self.write('.config/opencode/opencode.json',
+                          json.dumps({'instructions': [self.policy.as_posix()]}))
+        self.config()
+        for content, error in ((b'', 'empty'), (b' \t\n', 'empty'), (b'\xff', 'unreadable')):
+            with self.subTest(content=content):
+                self.boundary.write_bytes(content)
+                original = {item: item.read_bytes() for item in self.home.rglob('*') if item.is_file()}
+                with self.assertRaises(subprocess.CalledProcessError) as caught:
+                    self.run_installer('--apply')
+                self.assertEqual(caught.exception.returncode, 2)
+                self.assertIn(str(self.boundary), caught.exception.stderr)
+                self.assertIn(error, caught.exception.stderr)
+                self.assertEqual({item: item.read_bytes() for item in self.home.rglob('*') if item.is_file()},
+                                 original)
+                self.assertEqual(json.loads(path.read_bytes())['instructions'], [self.policy.as_posix()])
+
     def test_opencode_missing_boundary_stops_before_writing(self):
         self.boundary.unlink()
         config_dir = self.home / '.config/opencode'

@@ -116,8 +116,9 @@ coordinator or wrapping a tool does not clear it.
 
 ## Review of Royal's own tools
 
-In Royal's own repositories, a reviewer from a different model family than the
-author counts as cross-family per `~/.agents/model-policy.toml`.
+In Royal's repositories, cross-family review uses a reviewer or frontier model
+from `~/.agents/model-policy.toml` in a different family than the author.
+Opaque-model FireRouter (`scout`) cannot count.
 `sol-loop` and the bosun loop may use this pairing when GLM is unavailable.
 Harbor PRs touching `SECURITY_REVIEW_PATHS` (all Harbor safety controls and merge-gate
 code under D104; `SAFETY_PATHS` is empty) may be squash-merged pinned with

@@ -213,6 +213,24 @@ def atomic_write(path,text,expected):
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 
+def managed_opencode_instruction(entry, home, targets):
+    if re.match(r'^(?:[a-z][a-z0-9+.-]+:|[a-z]://)', entry, re.I):
+        return None
+    local = entry.replace('\\', '/')
+    path = home / local[2:] if local.startswith('~/') else pathlib.Path(local)
+    try:
+        resolved = path.resolve()
+        for target in targets:
+            if resolved == target:
+                return target
+            if resolved.as_posix().casefold() == target.as_posix().casefold():
+                # Preserve a distinct file on a case-sensitive volume.
+                if not resolved.exists() or resolved.samefile(target):
+                    return target
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return None
+
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--home',type=pathlib.Path,default=pathlib.Path.home()); p.add_argument('--apply',action='store_true')
     p.add_argument('--guard-bin',type=pathlib.Path); p.add_argument('--updater-state',type=pathlib.Path); args=p.parse_args()
@@ -317,8 +335,12 @@ def main():
     oc=home/'.config/opencode'
     if oc.exists():
         boundary=home/'.agents/opencode-worker-boundary.md'
-        if not boundary.is_file():
-            p.error(f'{boundary} is missing. Apply the dotfiles boundary file with chezmoi first.')
+        try:
+            boundary_text = boundary.read_text(encoding='utf-8')
+        except (OSError, UnicodeError):
+            p.error(f'{boundary} is missing or unreadable. Apply the dotfiles boundary file with chezmoi first.')
+        if not boundary_text.strip():
+            p.error(f'{boundary} is empty. Apply the dotfiles boundary file with chezmoi first.')
         path=oc/'opencode.jsonc' if (oc/'opencode.jsonc').exists() else oc/'opencode.json'
         old=path.read_text(encoding='utf-8') if path.exists() else '{}\n'; clean=remove_block(old,JSTART,JEND)
         urls=('https://openrouter.ai/api/*','https://api.fireworks.ai/inference/*')
@@ -334,9 +356,24 @@ def main():
             put(path,clean[:pos+1]+insertion+clean[pos+1:])
         else:
             d=json.loads(old)
-            existing=[entry for entry in d.get('instructions',[]) if entry!=policy.as_posix()]
-            if boundary.as_posix() not in existing: existing.append(boundary.as_posix())
-            d['instructions']=existing
+            if not isinstance(d, dict):
+                raise ValueError(str(path) + ': JSON object expected')
+            raw = d.get('instructions', [])
+            if not isinstance(raw, list) or any(not isinstance(v, str) for v in raw):
+                raise ValueError(str(path) + ': instructions string list expected')
+            policy_target, boundary_target = policy.resolve(), boundary.resolve()
+            boundary_entry = boundary.as_posix()
+            existing = []
+            for entry in raw:
+                target = managed_opencode_instruction(entry, home, (boundary_target, policy_target))
+                if target == boundary_target:
+                    if boundary_entry not in existing:
+                        existing.append(boundary_entry)
+                elif target is None:
+                    existing.append(entry)
+            if boundary_entry not in existing:
+                existing.append(boundary_entry)
+            d['instructions'] = existing
             perm=d.setdefault('permission',{}); web=perm.setdefault('webfetch',{})
             if not isinstance(web,dict): raise ValueError('reconcile scalar webfetch permission first')
             for url in urls: web.setdefault(url,'ask')  # Preserve existing deny/ask/allow.
