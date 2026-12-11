@@ -32,6 +32,7 @@ LIMITS = [
     ('authorization policy', 'home/dot_agents/authorization-policy.md', 20000),
     ('repository AGENTS.md', 'AGENTS.md', 16000),
     ('opencode worker instructions', 'home/dot_config/opencode/AGENTS.md', 4000),
+    ('opencode worker boundary', 'home/dot_agents/opencode-worker-boundary.md', 1000),
 ]
 POLICY = 'home/dot_agents/authorization-policy.md'
 HEADROOM = 500

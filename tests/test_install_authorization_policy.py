@@ -27,7 +27,8 @@ class InstallerTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.home = pathlib.Path(self.tmp.name).resolve()
-        self.write('.agents/authorization-policy.md', POLICY)
+        self.policy = self.write('.agents/authorization-policy.md', POLICY)
+        self.boundary = self.write('.agents/opencode-worker-boundary.md', 'Worker boundary\n')
         self.state = self.home / 'agent-guard-updater/state.json'
         self.updater('0.4.1')
         self.guard = self.home / ('fake-guard.cmd' if os.name == 'nt' else 'fake-guard')
@@ -136,6 +137,131 @@ class InstallerTests(unittest.TestCase):
                 summary = self.run_installer('--apply')
                 self.assertEqual(summary['opencode_launch_mode'], 'auto')
                 self.assertEqual(json.loads(path.read_bytes())['t3_runtime_modes']['opencode'], 'auto')
+
+    def test_opencode_json_migrates_policy_and_preserves_custom_config(self):
+        webfetch = {'https://openrouter.ai/api/*': 'deny',
+                    'https://example.test/*': 'allow'}
+        custom = ['https://example.test/instructions.md', self.policy.with_name('custom.md').as_posix()]
+        data = {'instructions': [custom[0], self.policy.as_posix(), custom[1]],
+                'permission': {'webfetch': webfetch, 'edit': 'ask'}, 'model': 'fixture'}
+        path = self.write('.config/opencode/opencode.json', json.dumps(data))
+
+        self.run_installer('--apply')
+
+        expected = {**data, 'instructions': [*custom, self.boundary.as_posix()],
+                    'permission': {'webfetch': {**webfetch, 'https://api.fireworks.ai/inference/*': 'ask'},
+                                   'edit': 'ask'}}
+        self.assertEqual(json.loads(path.read_bytes()), expected)
+        installed = path.read_bytes()
+        self.assertEqual(self.run_installer('--apply')['changed_paths'], [])
+        self.assertEqual(path.read_bytes(), installed)
+
+    def test_opencode_jsonc_replaces_managed_policy_and_preserves_webfetch(self):
+        permission = {'webfetch': {'https://openrouter.ai/api/*': 'ask',
+                                  'https://api.fireworks.ai/inference/*': 'ask'}}
+        old = {'instructions': [self.policy.as_posix()], 'permission': permission}
+        prefix = '// Custom config\n{'
+        suffix = '\n  "model": "fixture",\n}\n'
+        old_block = json.dumps(old, indent=2)[1:-1].strip()
+        path = self.write('.config/opencode/opencode.jsonc',
+                          f'{prefix}\n{installer.JSTART}\n{old_block},\n{installer.JEND}\n{suffix}')
+
+        self.run_installer('--apply')
+
+        installed = path.read_text()
+        before, _, rest = installed.partition(installer.JSTART)
+        block, marker, after = rest.partition(installer.JEND)
+        self.assertEqual(marker, installer.JEND)
+        self.assertEqual(before, prefix + '\n')
+        self.assertEqual(after, '\n' + suffix)
+        self.assertEqual(json.loads('{' + block.strip().removesuffix(',') + '}'),
+                         {'instructions': [self.boundary.as_posix()], 'permission': permission})
+        self.assertEqual(self.run_installer('--apply')['changed_paths'], [])
+        self.assertEqual(path.read_text(), installed)
+
+    def test_opencode_json_rejects_malformed_instructions_before_writing(self):
+        telepathica = self.config()
+        original = telepathica.read_bytes()
+        for data, error in (
+            ([], 'JSON object expected'),
+            ({'instructions': self.policy.as_posix()}, 'instructions string list expected'),
+            ({'instructions': {'path': self.policy.as_posix()}}, 'instructions string list expected'),
+            ({'instructions': [self.policy.as_posix(), 1]}, 'instructions string list expected'),
+        ):
+            with self.subTest(data=data):
+                path = self.write('.config/opencode/opencode.json', json.dumps(data))
+                config = path.read_bytes()
+                with self.assertRaises(subprocess.CalledProcessError) as caught:
+                    self.run_installer('--apply')
+                self.assertIn(str(path) + ': ' + error, caught.exception.stderr)
+                self.assertEqual(path.read_bytes(), config)
+                self.assertEqual(telepathica.read_bytes(), original)
+                self.assertEqual(list(path.parent.iterdir()), [path])
+                self.assertFalse((self.home / '.agents/authorization-adapter-state.json').exists())
+
+    def test_opencode_json_migrates_path_variants(self):
+        policy = self.policy.as_posix()
+        boundary = self.boundary.as_posix()
+        url = 'file://' + policy
+        unrelated = r'~\elsewhere\authorization-policy.md'
+        instructions = [url, '~/.agents/authorization-policy.md', policy.upper(),
+                        policy.replace('/', '\\'), boundary.upper(), unrelated,
+                        '~/.agents/opencode-worker-boundary.md', boundary]
+        path = self.write('.config/opencode/opencode.json', json.dumps({'instructions': instructions}))
+
+        self.run_installer('--apply')
+
+        self.assertEqual(json.loads(path.read_bytes())['instructions'], [url, boundary, unrelated])
+        self.assertEqual(self.run_installer()['changed_paths'], [])
+
+    def test_opencode_json_migrates_symlinked_policy(self):
+        alias = self.policy.with_name('policy-link.md')
+        try:
+            alias.symlink_to(self.policy)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) != 1314:
+                raise
+            self.skipTest('Creating symlinks requires developer mode or elevation')
+        path = self.write('.config/opencode/opencode.json',
+                          json.dumps({'instructions': [alias.as_posix(), 'custom.md']}))
+
+        self.run_installer('--apply')
+
+        self.assertEqual(json.loads(path.read_bytes())['instructions'], ['custom.md', self.boundary.as_posix()])
+        self.assertTrue(alias.is_symlink())
+
+    def test_opencode_invalid_boundary_preserves_policy_entry_and_writes_nothing(self):
+        path = self.write('.config/opencode/opencode.json',
+                          json.dumps({'instructions': [self.policy.as_posix()]}))
+        self.config()
+        for content, error in ((b'', 'empty'), (b' \t\n', 'empty'), (b'\xff', 'unreadable')):
+            with self.subTest(content=content):
+                self.boundary.write_bytes(content)
+                original = {item: item.read_bytes() for item in self.home.rglob('*') if item.is_file()}
+                with self.assertRaises(subprocess.CalledProcessError) as caught:
+                    self.run_installer('--apply')
+                self.assertEqual(caught.exception.returncode, 2)
+                self.assertIn(str(self.boundary), caught.exception.stderr)
+                self.assertIn(error, caught.exception.stderr)
+                self.assertEqual({item: item.read_bytes() for item in self.home.rglob('*') if item.is_file()},
+                                 original)
+                self.assertEqual(json.loads(path.read_bytes())['instructions'], [self.policy.as_posix()])
+
+    def test_opencode_missing_boundary_stops_before_writing(self):
+        self.boundary.unlink()
+        config_dir = self.home / '.config/opencode'
+        config_dir.mkdir(parents=True)
+        telepathica = self.config()
+        original = telepathica.read_bytes()
+        for args in ((), ('--apply',)):
+            with self.subTest(args=args), self.assertRaises(subprocess.CalledProcessError) as caught:
+                self.run_installer(*args)
+            self.assertEqual(caught.exception.returncode, 2)
+            self.assertIn(str(self.boundary), caught.exception.stderr)
+            self.assertIn('Apply the dotfiles boundary file with chezmoi first.', caught.exception.stderr)
+            self.assertEqual(list(config_dir.iterdir()), [])
+            self.assertEqual(telepathica.read_bytes(), original)
+            self.assertFalse((self.home / '.agents/authorization-adapter-state.json').exists())
 
     def test_codex_follows_guard_only_with_hook(self):
         path = self.config()
