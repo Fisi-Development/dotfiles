@@ -19,6 +19,7 @@ premium = "claude/opus"              # judges, never types: cross-family review 
 security = "gemini/neon"             # cross-family security reviewer (Royal, 2026-12-07); pinned on antigravity
 
 [pins]                               # GPT, Claude, and Grok tiers auto-resolve to the newest slug; pin only to hold one back
+"gpt/astra" = "gpt-6.3-astra"
 "glm/flash" = "fireworks_ai/accounts/fireworks/models/glm-5p3-flash"
 "firerouter/router" = "accounts/fireworks/routers/firerouter"
 "gemini/neon" = "gemini-4-neon"
@@ -30,7 +31,7 @@ codex_home = "~/.codex-work"         # work ChatGPT login
 
 [wallets.chatgpt]
 kind = "subscription"
-codex_home = "~/.codex"              # personal ChatGPT login
+codex_home = "~/.codex-hub-personal" # T3 personal subscription hub
 
 [wallets.claude]
 kind = "subscription"
