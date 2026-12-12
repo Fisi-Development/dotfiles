@@ -34,7 +34,7 @@ if [ -f "$HOME/.cargo/env" ]; then
 fi
 
 # Bun-linked CLIs (mayfly, shelf, royal-slop, bun). ~/.bashrc and fish add this
-# only for interactive shells, so `bash -lc` and `mesh.py run <host> -- mayfly`
+# only for interactive shells, so `bash -lc` and `harbor-mesh run <host> -- mayfly`
 # (the mesh gate runs `$SHELL -lc`) could not find them.
 if [ -d "$HOME/.bun/bin" ]; then
     case ":$PATH:" in
