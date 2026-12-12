@@ -28,9 +28,9 @@ they were restored; the fifth, a citation, is under "Project action gates".
 - Examples of a short handover: "go fix X", "roll that out", "clean that up".
 - Raising a Windows Hello or Touch ID request: Royal's part is the approval on
   his own device.
-- Examples for ladder step 2, "Take another route": a `mesh.py request` instead
+- Examples for ladder step 2, "Take another route": `harbor-mesh request` instead
   of paste-commands, the logged-in browser instead of click-through steps,
-  `mesh.py run <host> -- <command>` instead of a key path, a subagent on
+  `harbor-mesh run <host> -- <command>` instead of a key path, a subagent on
   whichever host is awake.
 - Agent judgment calls in Royal's own tools: Royal, 4 Dec 2026, on delegated
   work and the bosun loop: "the agent has more and better judgment about what's

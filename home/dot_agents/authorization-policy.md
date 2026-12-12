@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-12-09. Apply alongside harness safety policy and the current
+Policy revision: 2026-12-11. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -36,8 +36,9 @@ This grant follows the task into every child, delegated task and Telepathica
 handoff working on it, along with any decision Royal already gave in the parent.
 A child does not ask again about something its parent settled.
 
-Raising a Windows Hello or Touch ID request is the agent's job: a `mesh.py
-request`, an agent-guard maintenance request, or the agent-guard grant channel.
+Raising a Windows Hello or Touch ID request is the agent's job: use
+`harbor-mesh request`, an agent-guard maintenance request, or the agent-guard
+grant channel.
 Handing Royal a command to paste instead of raising the request is not covered.
 
 When something blocks, agents work through this ladder before involving Royal:
