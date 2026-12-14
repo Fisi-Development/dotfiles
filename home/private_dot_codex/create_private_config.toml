@@ -9,7 +9,7 @@ model_reasoning_summary = "detailed"
 
 notify = [ "C:\\Users\\gwmai\\AppData\\Local\\OpenAI\\Codex\\runtimes\\cua_node\\2c9e75c4e9c71beb\\bin\\node_modules\\@oai\\sky\\bin\\windows\\codex-computer-use.exe", "turn-ended" ]
 [agents]
-max_threads = 20
+max_concurrent_threads_per_session = 128
 
 [mcp_servers.hermes-tools]
 command = 'C:\Users\gwmai\AppData\Local\hermes\bin\hermes.exe'

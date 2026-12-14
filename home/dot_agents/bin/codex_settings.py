@@ -3,7 +3,7 @@
 chezmoi runs this after every apply (run_after_codex-settings.*). Codex owns
 config.toml and chezmoi only seeds it (create_private_config.toml), so a setting that
 must reach existing hosts is patched here instead. It is idempotent and touches
-only the keys in SETTINGS, leaving the rest of the file byte for byte.
+only the pinned keys, leaving the rest of the file byte for byte.
 
 - project_doc_max_bytes = 131072 (top level): Codex reads at most 32 KiB of
   AGENTS.md per session by default (budget shared across the root-to-cwd chain),
@@ -98,7 +98,7 @@ def insert(lines, at, new, eol):
     lines[at:at] = new
 
 
-def patch(path, check):
+def patch(path, check, *, hub=False):
     """Return ({label: (got, want, matches)}, ok)."""
     # newline='' keeps the file's own line endings: text mode would turn every LF into
     # CRLF on Windows when it writes.
@@ -110,9 +110,17 @@ def patch(path, check):
         print(f'codex-settings: {path} does not parse as TOML ({e}); left alone', file=sys.stderr)
         return {f'{path.parent.name} {label(t, k)}': (None, toml(w), False)
                 for (t, k), w in SETTINGS.items()}, False
+    # The old and new names are aliases. Codex rejects a config with both.
+    keys = ('max_concurrent_threads_per_session', 'max_threads')
+    present = [k for k in keys if effective(data, 'agents', k) is not None]
+    if len(present) > 1:
+        print(f'codex-settings: duplicate concurrency keys in {path}, left alone', file=sys.stderr)
+        return {}, False
+    settings = {} if hub else SETTINGS.copy()
+    settings['agents', next(iter(present), keys[0])] = 128
     name = path.parent.name
-    found = {f'{name} {label(t, k)}': (effective(data, t, k), w) for (t, k), w in SETTINGS.items()}
-    todo = [(t, k, w) for (t, k), w in SETTINGS.items() if not matches(effective(data, t, k), w)]
+    found = {f'{name} {label(t, k)}': (effective(data, t, k), w) for (t, k), w in settings.items()}
+    todo = [(t, k, w) for (t, k), w in settings.items() if not matches(effective(data, t, k), w)]
     report = {n: (None if g is None else toml(g), toml(w), matches(g, w)) for n, (g, w) in found.items()}
     if check or not todo:
         return report, True
@@ -166,15 +174,15 @@ def main():
         return 1
     check = '--check' in sys.argv[1:]
     found, ok = {}, True
-    for home in ('.codex', '.codex-work'):
+    for home in ('.codex', '.codex-work', '.codex-hub-personal'):
         path = HOME / home / 'config.toml'
         if path.is_file():
-            got, fine = patch(path, check)
+            got, fine = patch(path, check, hub=home == '.codex-hub-personal')
             found.update(got)
             ok = ok and fine
     if not check:
         return 0 if ok else 1
-    bad = 0
+    bad = int(not ok)
     for key, (got, want, good) in sorted(found.items()):
         bad += not good
         print(f'{"ok " if good else "BAD"} {key} = {got} (want {want})')

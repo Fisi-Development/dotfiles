@@ -37,6 +37,9 @@ value = true
 '''
 
 
+LIVE += '\n[agents]\nmax_concurrent_threads_per_session = 128\n'
+
+
 class CodexSettingsTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -106,6 +109,25 @@ class CodexSettingsTests(unittest.TestCase):
         self.assertIs(data['desktop']['external-agent-import-sync-enabled'], False)
         self.assertEqual(self.run_script('--check')[0], 0)
 
+    def test_concurrency_across_homes(self):
+        self.write('[agents.explorer]\ndescription = "keep"\n')
+        hub = self.home / '.codex-hub-personal/config.toml'
+        hub.parent.mkdir()
+        hub.write_text('[agents]\nmax_threads = 20\n')
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertEqual(self.parsed()['agents'], {
+            'max_concurrent_threads_per_session': 128, 'explorer': {'description': 'keep'}})
+        self.assertEqual(tomllib.loads(hub.read_text()), {'agents': {'max_threads': 128}})
+        self.assertEqual(self.run_script('--check')[0], 0)
+        self.assertEqual(self.run_script(), (0, ''))
+
+    def test_duplicate_aliases_are_left_alone(self):
+        text = '[agents]\nmax_threads = 20\nmax_concurrent_threads_per_session = 6\n'
+        self.write(text)
+        self.assertEqual(self.run_script()[0], 1)
+        self.assertEqual(self.run_script('--check')[0], 1)
+        self.assertEqual(self.text(), text)
+
     def test_second_run_changes_nothing(self):
         self.write(LIVE)
         self.run_script()
@@ -154,17 +176,17 @@ class CodexSettingsTests(unittest.TestCase):
         self.assert_left_alone('[desktop]\na = 1\n[desktop]\nb = 2\n')
 
     def test_correct_value_with_trailing_comment_is_not_rewritten(self):
-        text = 'project_doc_max_bytes = 131072\n[desktop]\nexternal-agent-import-sync-enabled = false# keep\n'
+        text = 'project_doc_max_bytes = 131072\n[agents]\nmax_threads = 128\n[desktop]\nexternal-agent-import-sync-enabled = false# keep\n'
         self.write(text)
         self.assertEqual(self.run_script(), (0, ''))
         self.assertEqual(self.text(), text)
         self.assertEqual(self.run_script('--check')[0], 0)
 
     def test_last_line_without_newline_is_replaced_in_place(self):
-        self.write('project_doc_max_bytes = 131072\n[desktop]\nexternal-agent-import-sync-enabled = true')
+        self.write('project_doc_max_bytes = 131072\n[agents]\nmax_threads = 128\n[desktop]\nexternal-agent-import-sync-enabled = true')
         self.assertEqual(self.run_script()[0], 0)
         self.assertEqual(self.text(),
-                         'project_doc_max_bytes = 131072\n[desktop]\nexternal-agent-import-sync-enabled = false')
+                         'project_doc_max_bytes = 131072\n[agents]\nmax_threads = 128\n[desktop]\nexternal-agent-import-sync-enabled = false')
 
     def test_without_tomllib_nothing_is_written(self):
         self.write(LIVE)
@@ -197,6 +219,7 @@ class CodexSettingsTests(unittest.TestCase):
 
     def test_seed_keeps_the_import_off(self):
         seed = tomllib.loads(SEED.read_text(encoding='utf-8'))
+        self.assertEqual(seed['agents']['max_concurrent_threads_per_session'], 128)
         self.assertIs(seed['desktop']['external-agent-import-sync-enabled'], False)
 
 
