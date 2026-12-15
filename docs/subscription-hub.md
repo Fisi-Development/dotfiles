@@ -2,11 +2,24 @@
 
 The installer creates client homes that send Codex and Claude through the hub without changing default clients or T3 selections. Profiles are staged until hub OAuth works. Claude subscriptions must use Claude Code; the Claude T3 instance stays disabled until its live Claude Code check passes.
 
-There is one hub, `https://burnbutu.royal-burbot.ts.net:8317` (systemd user unit `cliproxyapi-personal`). It pools every account, the work Codex account included, so personal requests can use work quota and the reverse; Royal chose this on 2026-11-02. The former work hub (`cliproxyapi-work`, port `8318`) is stopped and disabled, and its files remain for a rollback. Royal accepted the proxy suspension risk for this setup.
+The primary hub runs on m6 at `https://m6.royal-burbot.ts.net:8317` under the systemd user unit `cliproxyapi-personal`. Keep the standby on m6-2 stopped while m6 refreshes the accounts. The hub pools all accounts, including the work Codex account. Royal chose to share quota across accounts on 2026-11-02. The former work hub (`cliproxyapi-work`, port `8318`) is stopped and disabled, and its files remain for a rollback. Royal accepted the proxy suspension risk for this setup.
+
+## Change the route for existing profiles
+
+Verify the active hub before switching clients. On each client host, apply the updated installer and run the route change twice. Use `python` on Windows.
+
+```sh
+python3 ~/.agents/bin/subscription-hub-profiles.py --route m6
+python3 ~/.agents/bin/subscription-hub-profiles.py --route m6
+```
+
+The second run should report `0 updated`. The command checks both existing profiles before writing either file. It changes Codex's hub URL, model catalog URL and old display name, and Claude's `ANTHROPIC_BASE_URL`. It preserves each profile's login, other settings and T3 selections. Restart clients after active requests finish. Check each client with a model request.
+
+If you promote m6-2, stop m6 first and verify that the standby has current account state. After the standby passes a live request, run `--route m6-2` on each client. Use `--route burnbutu` only if you restore the previous endpoint. These commands change client routing only. They never start a service or synchronize account state.
 
 ## Provision and install
 
-The parent rollout provisions keys locally over the authenticated Harbor mesh on burnbutu, bouncehouse, desktop, and Mercury. Keep credentials out of shell history, documentation, and git. The installer reads these files and never prints their values:
+Provision a local hub key for each new client. Keep credentials out of shell history, documentation, and git. The installer reads these files and never prints their values:
 
 - `~/.config/cliproxy/personal/access-key`
 
@@ -49,7 +62,7 @@ No wrapper is required. Close the profile terminal when finished.
 
 ## Preservation and reruns
 
-Codex profiles inherit `.codex/config.toml`; the work profile uses `.codex-work/config.toml` when available. The installer preserves source TOML except the root `model_provider` setting, then adds `model_providers.subscription_hub` with Responses transport, WebSocket support, and the lane's private bearer token. Existing `subscription_hub` source providers are rejected. `AGENTS.md`, `rules` and `hooks.json` are links to the `.codex` originals, so chezmoi updates reach hub sessions; `skills` is copied once, because Codex writes its own `.system` skills there.
+The personal Codex profile inherits `.codex/config.toml`. The installer preserves source TOML except the root `model_provider` setting, then adds `model_providers.subscription_hub` with Responses transport, WebSocket support, and the lane's private bearer token. Existing `subscription_hub` source providers are rejected. `AGENTS.md`, `rules` and `hooks.json` are links to the `.codex` originals, so chezmoi updates reach hub sessions; `skills` is copied once, because Codex writes its own `.system` skills there.
 
 Claude inherits `.claude/settings.json`, including hooks and permissions. Only `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` in `env` are replaced, and `ANTHROPIC_API_KEY` is removed from this profile to prevent conflicting API billing. `CLAUDE.md`, `skills`, `rules`, `hooks`, `agents`, `commands` and `output-styles` are links to the matching `.claude` paths rather than copies (a symlink on POSIX; on Windows a junction for directories and a symlink for files), so new skills, chezmoi rule updates and hook scripts that `settings.json` reaches through the config directory appear in the hub profile without another run. Codex needs no link, because it reads `~/.agents/skills` whatever `CODEX_HOME` is.
 
@@ -61,7 +74,7 @@ python3 ~/.agents/bin/subscription-hub-profiles.py --support-only
 
 An existing link that points somewhere else fails the run before any write. An empty directory, or a file identical to its original, is replaced by the link. Anything else, such as a stale `rules` copy from an earlier run, is renamed to `<name>.before-link-<timestamp>` first, so nothing is deleted. A Windows host without Developer Mode cannot make file symlinks; there the run keeps a file copy instead and refreshes it whenever its original has changed, setting the outdated copy aside the same way. Nothing else updates that copy, so rerun `--support-only` on such a host after `~/.claude/CLAUDE.md` changes.
 
-OAuth auth files and session databases are not copied. With `--register-codex`, Codex stores the hub access key in its own credential cache, so T3 can recognize the profile as authenticated. The command removes `forced_login_method` and `forced_chatgpt_workspace_id` only from generated hub profiles; Royal authorized this exception for hub-key authentication. The original work config and administrator-enforced requirements stay intact. The work hub routes exclusively to its verified work account. Generated files use mode `0600`; on Windows, filesystem ACLs also determine access. Base files stay unchanged. Reruns replace a copied support path with its link only as described above, never deleting it. An incompatible profile config or T3 instance ID causes validation to fail before writes. Source config edits or key rotation can therefore require reconciliation of an existing profile before rerunning; the installer never overwrites those configs.
+OAuth auth files and session databases are not copied. With `--register-codex`, Codex stores the hub access key in its own credential cache, so T3 can recognize the profile as authenticated. The command removes `forced_login_method` and `forced_chatgpt_workspace_id` only from generated hub profiles; Royal authorized this exception for hub-key authentication. The original work config and administrator-enforced requirements stay intact. Generated files use mode `0600`; on Windows, filesystem ACLs also determine access. Base files stay unchanged. Reruns replace a copied support path with its link only as described above, never deleting it. An incompatible profile config or T3 instance ID causes validation to fail before writes. Source config edits or key rotation can therefore require reconciliation of an existing profile before rerunning; the installer never overwrites those configs.
 
 For an approval process with a restricted PATH, pass `--codex-binary /absolute/path/to/codex.exe`. Verify that exact executable with `--version` before requesting approval. The installer fails before changing profiles if the executable is missing.
 
@@ -69,23 +82,23 @@ For an approval process with a restricted PATH, pass `--codex-binary /absolute/p
 
 On every host, T3 shows the hub instances as **Codex** (`codex_hub_personal`) and **Claude** (`claude_hub_personal`). The built-in `codex` and `claudeAgent` instances stay as disabled entries, because T3 recreates a missing built-in instance as enabled; the retired `codex_hub_work`, `codex_work` and `claudeAgent_personal` instances are removed. The default model points at `claude_hub_personal`.
 
-**Usage → Limits** reads pooled quotas from the usage source `burnbutu_hub` on the desktop, Mercury and bouncehouse, and `burnbutu_personal` on burnbutu. Both use `https://burnbutu.royal-burbot.ts.net:8317` and the management key in `~/cliproxyapi/personal/management-key` on burnbutu. T3 moves an inline key into its secret store when it loads settings.
+**Usage → Limits** reads pooled quotas from the usage source `burnbutu_hub` on the desktop, Mercury and bouncehouse, and `burnbutu_personal` on burnbutu. These sources have separate management URLs. Check each source in T3 when moving the hub. The profile installer leaves usage sources unchanged. T3 moves an inline key into its secret store when it loads settings.
 
 ## Model discovery
 
 Codex hub profiles set `model_providers.subscription_hub.model_catalog_url` to
-`https://burnbutu.royal-burbot.ts.net:8317/v1/models`. Codex otherwise falls back
+`https://m6.royal-burbot.ts.net:8317/v1/models`. Codex otherwise falls back
 to its bundled catalog and can omit newer hub models, including GPT 6.2 Sol
-and Astra, even when inference and the hub's model list work. Existing profiles
-need this field added once; the installer preserves existing registered profiles.
+and Astra, even when inference and the hub's model list work. Use `--route m6` to add the field to
+existing profiles.
 Verify discovery with Codex app-server `model/list` and T3's provider catalog,
 since the hub's OpenAI model list alone does not establish picker visibility.
 
 Because the hub pools Codex, Claude, and Antigravity credentials on one port,
 CLIProxyAPI's raw `/v1/models?client_version=...` response includes non-Codex
-models as synthesized Codex entries. Burnbutu enables the local response
-interceptor plugin `codex-models-only` (`/home/royalaid/cliproxyapi/personal/plugins/linux/amd64/codex-models-only.so`,
-source in `/home/royalaid/cliproxyapi/personal/plugins-src/codex-models-only`)
+models as synthesized Codex entries. The hub enables the local response
+interceptor plugin `codex-models-only` (`~/cliproxyapi/personal/plugins/linux/amd64/codex-models-only.so`,
+source on burnbutu in `/home/royalaid/cliproxyapi/personal/plugins-src/codex-models-only`)
 under `plugins.configs.codex-models-only` in `~/cliproxyapi/personal/config.yaml`.
 It queries `host.auth.models` and filters only Codex catalog responses
 (`{"models": [...]}` on the OpenAI handler) down to models registered under

@@ -13,6 +13,10 @@ import tomllib
 
 # One hub pools every account, work included (Royal's choice, 2026-11-02).
 LANES = ('personal',)
+HUB_URLS = {host: f'https://{host}.royal-burbot.ts.net:8317'
+            for host in ('m6', 'm6-2', 'burnbutu')}
+PRIMARY = HUB_URLS['m6']
+HUB_NAME = 'Subscription Hub'
 RETIRED_INSTANCES = ('codex_hub_work',)
 # Support paths a hub home links to rather than copies, so later changes in
 # the base home (new skills, chezmoi updates to AGENTS.md, CLAUDE.md, rules
@@ -178,7 +182,7 @@ def codex_config(source, url, key):
                 break
     if 'model_provider' not in parsed:
         rendered = replacement + source
-    provider = dict(name='Burnbutu Hub', base_url=url + '/v1',
+    provider = dict(name=HUB_NAME, base_url=url + '/v1',
                     model_catalog_url=url + '/v1/models', wire_api='responses',
                     requires_openai_auth=False, supports_websockets=True,
                     experimental_bearer_token=key)
@@ -202,7 +206,15 @@ def atomic(path, data):
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        if os.name == 'nt' and path.exists():
+            import ctypes
+            replace = ctypes.WinDLL('kernel32', use_last_error=True).ReplaceFileW
+            replace.argtypes = [ctypes.c_wchar_p] * 3 + [ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p]
+            replace.restype = ctypes.c_int
+            if not replace(str(path), temporary, None, 0, None, None):
+                raise ctypes.WinError(ctypes.get_last_error())
+        else:
+            os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -210,6 +222,74 @@ def atomic(path, data):
 
 def encoded(value):
     return (json.dumps(value, indent=2, ensure_ascii=False) + '\n').encode()
+
+
+def route_codex(data, url):
+    source = data.decode('utf-8')
+    expected = tomllib.loads(source)
+    hub = expected['model_providers']['subscription_hub']
+    if (expected.get('model_provider') != 'subscription_hub'
+            or hub['base_url'] not in {u + '/v1' for u in HUB_URLS.values()}
+            or hub.get('model_catalog_url', hub['base_url'] + '/models')
+            not in {u + '/v1/models' for u in HUB_URLS.values()}):
+        raise ValueError('unrecognized Codex hub route')
+    edits = {'base_url': url + '/v1', 'model_catalog_url': url + '/v1/models'}
+    if hub.get('name') == 'Burnbutu Hub':
+        edits['name'] = HUB_NAME
+    rendered = []
+    inside = False
+    for start, end in statements(source):
+        raw = source[start:end]
+        statement = raw.lstrip()
+        if statement.startswith('['):
+            inside = tomllib.loads(statement) == {'model_providers': {'subscription_hub': {}}}
+            if inside and 'model_catalog_url' not in hub:
+                newline = '\r\n' if raw.endswith('\r\n') else '\n'
+                raw += 'model_catalog_url = ' + json.dumps(edits['model_catalog_url']) + newline
+        elif inside and statement and not statement.startswith('#'):
+            for key in edits.keys() & tomllib.loads(statement).keys():
+                raw = raw.replace(hub[key], edits[key], 1)
+        rendered.append(raw)
+    hub.update(edits)
+    result = ''.join(rendered)
+    if tomllib.loads(result) != expected:
+        raise ValueError('cannot update the Codex route without changing other settings')
+    return result.encode()
+
+
+def route_claude(data, url):
+    settings = json.loads(data)
+    env = settings['env']
+    if env['ANTHROPIC_BASE_URL'] not in HUB_URLS.values():
+        raise ValueError('unrecognized Claude hub route')
+    if env['ANTHROPIC_BASE_URL'] == url:
+        return data
+    env['ANTHROPIC_BASE_URL'] = url
+    return encoded(settings)
+
+
+def route_existing(home, host):
+    profiles = [(home / '.codex-hub-personal/config.toml', route_codex),
+                (home / '.claude-hub-personal/settings.json', route_claude)]
+    changes = []
+    present = 0
+    for path, render in profiles:
+        if is_link(path.parent) or is_link(path):
+            raise ValueError('refusing linked hub profile or configuration')
+        if not path.exists():
+            continue
+        present += 1
+        original = path.read_bytes()
+        updated = render(original, HUB_URLS[host])
+        if updated != original:
+            changes.append((path, original, updated))
+    if not present:
+        raise ValueError('no existing hub profiles')
+    for path, original, updated in changes:
+        if path.read_bytes() != original:
+            raise ValueError('hub configuration changed during update, rerun --route')
+        atomic(path, updated)
+    print(f'Hub route {host}: {present} checked, {len(changes)} updated.')
 
 
 def main():
@@ -223,8 +303,14 @@ def main():
                         help='Use hub-key auth in hub homes and register keys with Codex')
     parser.add_argument('--support-only', action='store_true',
                         help='Only add missing support links to existing hub homes')
+    parser.add_argument('--route', choices=HUB_URLS, help='Change only existing hub profile endpoints')
     args = parser.parse_args()
     home = args.home.expanduser().resolve()
+    if args.route:
+        if any(value for k, value in vars(args).items() if k not in ('home', 'route')):
+            parser.error('--route can only be combined with --home')
+        route_existing(home, args.route)
+        return
     links = [(home / '.claude-hub-personal', home / '.claude', CLAUDE_LINKS)]
     links += [(home / ('.codex-hub-' + lane), home / '.codex', CODEX_LINKS) for lane in LANES]
     if args.support_only:
@@ -255,7 +341,7 @@ def main():
         target = home / ('.codex-hub-' + lane)
         # Decode explicitly to preserve CRLF bytes, rather than universal newlines.
         source = (base / 'config.toml').read_bytes().decode('utf-8')
-        url = 'https://burnbutu.royal-burbot.ts.net:8317'
+        url = PRIMARY
         original_data = codex_config(source, url, keys[lane])
         data = codex_config(without_login_restrictions(source) if args.register_codex else source,
                             url, keys[lane])
@@ -282,7 +368,7 @@ def main():
     target = home / '.claude-hub-personal'
     settings = json.loads((base / 'settings.json').read_text()) if (base / 'settings.json').exists() else {}
     env = settings.setdefault('env', {})
-    env['ANTHROPIC_BASE_URL'] = 'https://burnbutu.royal-burbot.ts.net:8317'
+    env['ANTHROPIC_BASE_URL'] = PRIMARY
     env['ANTHROPIC_AUTH_TOKEN'] = keys['personal']
     env.pop('ANTHROPIC_API_KEY', None)
     claude_config = target / 'settings.json'

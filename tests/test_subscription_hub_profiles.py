@@ -56,7 +56,11 @@ class HubSupportLinkTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         config = tomllib.loads((self.codex_hub / 'config.toml').read_text())
         self.assertEqual(config['model_providers']['subscription_hub']['model_catalog_url'],
-                         'https://burnbutu.royal-burbot.ts.net:8317/v1/models')
+                         'https://m6.royal-burbot.ts.net:8317/v1/models')
+        self.assertEqual(config['model_providers']['subscription_hub']['base_url'],
+                         'https://m6.royal-burbot.ts.net:8317/v1')
+        claude = json.loads((self.claude_hub / 'settings.json').read_bytes())
+        self.assertEqual(claude['env']['ANTHROPIC_BASE_URL'], 'https://m6.royal-burbot.ts.net:8317')
         # Copies would miss every one of these later changes in the base homes.
         self.add_skill('later')
         (self.home / '.claude/CLAUDE.md').write_text('claude v2\n')
@@ -73,6 +77,54 @@ class HubSupportLinkTests(unittest.TestCase):
         # Codex writes its own .system skills per home, so that stays a real copy.
         self.assertFalse((self.codex_hub / 'skills').is_symlink())
         self.assertTrue((self.codex_hub / 'skills/.system/own').is_dir())
+
+    def test_route_preserves_other_settings_and_does_not_require_registration(self):
+        old = 'https://burnbutu.royal-burbot.ts.net:8317'
+        self.codex_hub.mkdir()
+        self.claude_hub.mkdir()
+        codex = self.codex_hub / 'config.toml'
+        claude = self.claude_hub / 'settings.json'
+        (self.home / '.config/cliproxy/personal/access-key').unlink()
+        codex.write_bytes((
+            'model_provider = "subscription_hub"\r\n'
+            '[model_providers.subscription_hub]\r\n'
+            'name = "Burnbutu Hub"\r\n'
+            f'base_url = "{old}/v1" # keep\r\n'
+            'experimental_bearer_token = "fixture-key"\r\n'
+            '[model_providers.other]\r\n'
+            f'base_url = "{old}/v1"\r\n').encode())
+        claude.write_text(json.dumps({'env': {'ANTHROPIC_BASE_URL': old,
+                                              'ANTHROPIC_AUTH_TOKEN': 'fixture-key'}, 'kept': old}))
+        for host in ('m6', 'm6-2', 'burnbutu', 'm6'):
+            url = f'https://{host}.royal-burbot.ts.net:8317'
+            result = self.run_script('--route', host)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn('fixture-key', result.stdout + result.stderr)
+            providers = tomllib.loads(codex.read_text())['model_providers']
+            self.assertEqual(providers['subscription_hub'], {
+                'name': 'Subscription Hub', 'base_url': url + '/v1',
+                'model_catalog_url': url + '/v1/models', 'experimental_bearer_token': 'fixture-key'})
+            self.assertEqual(providers['other']['base_url'], old + '/v1')
+            self.assertIn(b'# keep\r\n', codex.read_bytes())
+            self.assertEqual(json.loads(claude.read_bytes()), {
+                'env': {'ANTHROPIC_BASE_URL': url, 'ANTHROPIC_AUTH_TOKEN': 'fixture-key'}, 'kept': old})
+        self.assertIn('0 updated', self.run_script('--route', 'm6').stdout)
+
+    def test_route_validates_both_profiles_before_writing(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        codex = self.codex_hub / 'config.toml'
+        original = codex.read_bytes()
+        claude = self.claude_hub / 'settings.json'
+        claude.write_text('{"env":{"ANTHROPIC_BASE_URL":"https://other.example"}}')
+        result = self.run_script('--route', 'm6-2')
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(codex.read_bytes(), original)
+        claude.unlink()
+        claude.symlink_to(self.home / '.claude/settings.json')
+        self.assertEqual(self.run_script('--route', 'm6-2').returncode, 1)
+        self.assertEqual(codex.read_bytes(), original)
+        self.assertNotEqual(self.run_script('--route', 'unknown').returncode, 0)
+        self.assertNotEqual(self.run_script('--route', 'm6', '--register-codex').returncode, 0)
 
     def test_support_only_migrates_old_copies_without_losing_them(self):
         # The layout earlier installer runs left behind.
