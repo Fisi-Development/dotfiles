@@ -90,6 +90,7 @@ install-fish-plugins.sh
 # On plain NTFS clone-or-copy is slower than pnpm's default, so every other host
 # (Mercury, the Mac) gets neither the pnpm rc nor the desktop uv.toml.
 {{ if ne .chezmoi.hostname "DESKTOP-O91444G" }}
+.agents/bin/windows_cache_preflight.py
 AppData/Local/pnpm
 AppData/Roaming
 AppData/Roaming/**
