@@ -124,7 +124,7 @@
 {{-     end -}}
 {{-   end -}}
 {{- end -}}
-{{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "PreToolUse" "^(Bash|PowerShell|Monitor|ScheduleWakeup|Read|Grep|Glob|mcp__t3-code__task_status|mcp__t3-code__delegate_task|mcp__t3-code__watch_pull_request|Agent|Task|Edit|Write|MultiEdit|NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read|mcp__t3-code__t3_background_wait|mcp__t3-code__t3_theme_set|mcp__t3-code__(pull_request|ci)_[a-z_]+|mcp__harbor-hub__hub__approval_wait|mcp__(harbor-hub__)?linear__save_comment)$" -}}
+{{- $lsMatchers := dict "SessionStart" "" "UserPromptSubmit" "" "PreToolUse" "^(Bash|PowerShell|Monitor|ScheduleWakeup|Read|Grep|Glob|mcp__t3-code__task_status|mcp__t3-code__delegate_task|mcp__t3-code__watch_pull_request|Agent|Task|Edit|Write|MultiEdit|NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read|mcp__t3-code__t3_background_wait|mcp__t3-code__t3_theme_set|mcp__t3-code__(pull_request|ci)_[a-z_]+|mcp__harbor-hub__hub__approval_wait|mcp__(harbor-hub__)?linear__save_comment|Workflow)$" -}}
 {{- $lsPresent := stat $lsScript -}}
 {{- range $event := list "SessionStart" "UserPromptSubmit" "PreToolUse" -}}
 {{-   $lsEventCmd := ternary $lsPreCmd $lsCmd (eq $event "PreToolUse") -}}
