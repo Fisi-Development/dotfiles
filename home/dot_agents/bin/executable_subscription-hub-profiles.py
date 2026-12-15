@@ -15,6 +15,8 @@ import tomllib
 LANES = ('personal',)
 HUB_URLS = {host: f'https://{host}.royal-burbot.ts.net:8317'
             for host in ('m6', 'm6-2', 'burnbutu')}
+HUB_URLS['auto'] = 'http://127.0.0.1:18317'
+ROUTES = ('auto', 'm6', 'm6-2')
 PRIMARY = HUB_URLS['m6']
 HUB_NAME = 'Subscription Hub'
 RETIRED_INSTANCES = ('codex_hub_work',)
@@ -268,7 +270,20 @@ def route_claude(data, url):
     return encoded(settings)
 
 
+def router_available(home):
+    tool = Path(__file__).resolve().with_name('subscription-hub-router.py')
+    if tool.parent != (home / '.agents/bin').resolve():
+        return False
+    if not tool.is_file():
+        return False
+    result = subprocess.run([sys.executable, '-I', str(tool), '--status'],
+                            capture_output=True, timeout=40)
+    return result.returncode == 0
+
+
 def route_existing(home, host):
+    if host == 'auto' and not router_available(home):
+        raise ValueError('install and verify the local router before choosing auto')
     profiles = [(home / '.codex-hub-personal/config.toml', route_codex),
                 (home / '.claude-hub-personal/settings.json', route_claude)]
     changes = []
@@ -303,7 +318,7 @@ def main():
                         help='Use hub-key auth in hub homes and register keys with Codex')
     parser.add_argument('--support-only', action='store_true',
                         help='Only add missing support links to existing hub homes')
-    parser.add_argument('--route', choices=HUB_URLS, help='Change only existing hub profile endpoints')
+    parser.add_argument('--route', choices=ROUTES, help='Change only existing hub profile endpoints')
     args = parser.parse_args()
     home = args.home.expanduser().resolve()
     if args.route:
@@ -335,13 +350,13 @@ def main():
         raise ValueError('Explicit Codex executable does not exist')
     if args.register_codex and not codex_binary:
         raise ValueError('Codex executable is required for hub-key registration')
+    url = HUB_URLS['auto'] if router_available(home) else PRIMARY
     instances = {}
     for lane in LANES:
         base = home / '.codex'
         target = home / ('.codex-hub-' + lane)
         # Decode explicitly to preserve CRLF bytes, rather than universal newlines.
         source = (base / 'config.toml').read_bytes().decode('utf-8')
-        url = PRIMARY
         original_data = codex_config(source, url, keys[lane])
         data = codex_config(without_login_restrictions(source) if args.register_codex else source,
                             url, keys[lane])
@@ -368,7 +383,7 @@ def main():
     target = home / '.claude-hub-personal'
     settings = json.loads((base / 'settings.json').read_text()) if (base / 'settings.json').exists() else {}
     env = settings.setdefault('env', {})
-    env['ANTHROPIC_BASE_URL'] = PRIMARY
+    env['ANTHROPIC_BASE_URL'] = url
     env['ANTHROPIC_AUTH_TOKEN'] = keys['personal']
     env.pop('ANTHROPIC_API_KEY', None)
     claude_config = target / 'settings.json'

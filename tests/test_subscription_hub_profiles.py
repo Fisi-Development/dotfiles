@@ -45,7 +45,7 @@ class HubSupportLinkTests(unittest.TestCase):
         skill.write_text('---\nname: ' + name + '\n---\n')
 
     def run_script(self, *args):
-        return subprocess.run([sys.executable, '-I', str(SCRIPT), '--home', str(self.home), *args],
+        return subprocess.run([sys.executable, '-I', str(getattr(self, 'script', SCRIPT)), '--home', str(self.home), *args],
                               capture_output=True, text=True, timeout=60)
 
     def backups(self, home, name):
@@ -95,8 +95,15 @@ class HubSupportLinkTests(unittest.TestCase):
             f'base_url = "{old}/v1"\r\n').encode())
         claude.write_text(json.dumps({'env': {'ANTHROPIC_BASE_URL': old,
                                               'ANTHROPIC_AUTH_TOKEN': 'fixture-key'}, 'kept': old}))
-        for host in ('m6', 'm6-2', 'burnbutu', 'm6'):
-            url = f'https://{host}.royal-burbot.ts.net:8317'
+        self.assertNotEqual(self.run_script('--route', 'burnbutu').returncode, 0)
+        self.assertNotEqual(self.run_script('--route', 'auto').returncode, 0)
+        check = self.home / '.agents/bin/subscription-hub-router.py'
+        check.parent.mkdir(parents=True)
+        self.script = check.with_name('subscription-hub-profiles.py')
+        self.script.write_bytes(SCRIPT.read_bytes())
+        check.write_text('import sys\nassert sys.argv[1:] == ["--status"]\n')
+        for host in ('m6', 'm6-2', 'auto', 'm6'):
+            url = 'http://127.0.0.1:18317' if host == 'auto' else f'https://{host}.royal-burbot.ts.net:8317'
             result = self.run_script('--route', host)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn('fixture-key', result.stdout + result.stderr)

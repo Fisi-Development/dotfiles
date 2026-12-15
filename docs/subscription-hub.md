@@ -2,20 +2,31 @@
 
 The installer creates client homes that send Codex and Claude through the hub without changing default clients or T3 selections. Profiles are staged until hub OAuth works. Claude subscriptions must use Claude Code; the Claude T3 instance stays disabled until its live Claude Code check passes.
 
-The primary hub runs on m6 at `https://m6.royal-burbot.ts.net:8317` under the systemd user unit `cliproxyapi-personal`. Keep the standby on m6-2 stopped while m6 refreshes the accounts. The hub pools all accounts, including the work Codex account. Royal chose to share quota across accounts on 2026-11-02. The former work hub (`cliproxyapi-work`, port `8318`) is stopped and disabled, and its files remain for a rollback. Royal accepted the proxy suspension risk for this setup.
+The primary hub runs on m6 at `https://m6.royal-burbot.ts.net:8317` under the systemd user unit `cliproxyapi-personal`. The standby at `https://m6-2.royal-burbot.ts.net:8317` requires its own provider sign-ins. Never enable both services with copied OAuth state. The hub pools all accounts, including the work Codex account. Royal chose to share quota across accounts on 2026-11-02. The former work hub (`cliproxyapi-work`, port `8318`) is stopped and disabled, and its files remain for a rollback. Royal accepted the proxy suspension risk for this setup.
 
-## Change the route for existing profiles
+## Automatic routing for existing T3 clients
 
-Verify the active hub before switching clients. On each client host, apply the updated installer and run the route change twice. Use `python` on Windows.
+Each client runs a router on `127.0.0.1:18317`. It sends model traffic over verified HTTPS to m6, then to m6-2 when m6 is unreachable. Burnbutu is a client. The router checks each hub every ten seconds and returns to m6 after two successful checks. A failed connection can switch hosts before a request is sent. If a stream breaks, retry the interrupted turn. The router never resends a submitted request.
+
+Build from `tools/hub-router` in this repository. Use Go 1.22 or newer. For Windows, build with `-ldflags="-s -w -H=windowsgui"` and name the output `router.exe`. Verify the SHA-256 digest against the trusted build before installation.
 
 ```sh
-python3 ~/.agents/bin/subscription-hub-profiles.py --route m6
-python3 ~/.agents/bin/subscription-hub-profiles.py --route m6
+CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o router .
+sha256sum router
 ```
 
-The second run should report `0 updated`. The command checks both existing profiles before writing either file. It changes Codex's hub URL, model catalog URL and old display name, and Claude's `ANTHROPIC_BASE_URL`. It preserves each profile's login, other settings and T3 selections. Restart clients after active requests finish. Check each client with a model request.
+Apply the two subscription hub scripts with chezmoi. Run these commands as the client user. On Windows use `python` and the Windows executable. Use the digest of the build you installed.
 
-If you promote m6-2, stop m6 first and verify that the standby has current account state. After the standby passes a live request, run `--route m6-2` on each client. Use `--route burnbutu` only if you restore the previous endpoint. These commands change client routing only. They never start a service or synchronize account state.
+```sh
+python3 ~/.agents/bin/subscription-hub-router.py --install ./router --sha256 "$SHA256"
+python3 ~/.agents/bin/subscription-hub-router.py --status
+python3 ~/.agents/bin/subscription-hub-profiles.py --route auto
+python3 ~/.agents/bin/subscription-hub-profiles.py --route auto
+```
+
+The installer registers a systemd user service, a macOS LaunchAgent or a Windows logon task. The second profile run should report zero updates. Reopen clients after active requests finish. Confirm one live reply per model family. The health checks verify the listener and authentication requirement. They cannot detect a provider login that has expired.
+
+To bypass a failed local router, use `--route m6` or `--route m6-2` after checking that host. Both profiles retain their login, other settings and T3 selections. The local router rejects management requests. Point T3 quota sources directly at the primary HTTPS address.
 
 ## Provision and install
 
@@ -82,12 +93,12 @@ For an approval process with a restricted PATH, pass `--codex-binary /absolute/p
 
 On every host, T3 shows the hub instances as **Codex** (`codex_hub_personal`) and **Claude** (`claude_hub_personal`). The built-in `codex` and `claudeAgent` instances stay as disabled entries, because T3 recreates a missing built-in instance as enabled; the retired `codex_hub_work`, `codex_work` and `claudeAgent_personal` instances are removed. The default model points at `claude_hub_personal`.
 
-**Usage → Limits** reads pooled quotas from the usage source `burnbutu_hub` on the desktop, Mercury and bouncehouse, and `burnbutu_personal` on burnbutu. These sources have separate management URLs. Check each source in T3 when moving the hub. The profile installer leaves usage sources unchanged. T3 moves an inline key into its secret store when it loads settings.
+**Usage → Limits** reads pooled quotas from sources with separate management URLs. Keep existing source IDs when changing addresses. Check each source in T3 when moving the hub. The profile installer leaves usage sources unchanged. T3 moves an inline key into its secret store when it loads settings.
 
 ## Model discovery
 
 Codex hub profiles set `model_providers.subscription_hub.model_catalog_url` to
-`https://m6.royal-burbot.ts.net:8317/v1/models`. Codex otherwise falls back
+`http://127.0.0.1:18317/v1/models` in automatic mode. Codex otherwise falls back
 to its bundled catalog and can omit newer hub models, including GPT 6.2 Sol
 and Astra, even when inference and the hub's model list work. Use `--route m6` to add the field to
 existing profiles.
