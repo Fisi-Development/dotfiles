@@ -27,7 +27,7 @@ To check, run a one-shot session from a folder under home with no CLAUDE.md and 
 | `home/private_dot_codex/symlink_AGENTS.md.tmpl` | `~/.codex/AGENTS.md` | Link to the shared agreement |
 | `home/dot_codex-work/AGENTS.md` | `~/.codex-work/AGENTS.md` | Authorization pointer, inline Goal ownership rule (consulting `standing-alignment.md` on holds/disputes/tradeoffs), and work-safe owner-context rules |
 | `home/dot_config/opencode/AGENTS.md` | `~/.config/opencode/AGENTS.md` | Headless worker instructions |
-| `home/dot_gemini/symlink_AGENTS.md.tmpl` | `~/.gemini/AGENTS.md` | Link to the shared agreement for Antigravity (paired with `GEMINI.md` fleet memory) |
+| `home/private_dot_gemini/symlink_AGENTS.md.tmpl` | `~/.gemini/AGENTS.md` | Link to the shared agreement for Antigravity (paired with `GEMINI.md` fleet memory) |
 | `home/private_dot_claude/encrypted_CLAUDE.md.age` | `~/.claude/CLAUDE.md` | Shared import and Claude-specific notes |
 
 The symlink templates use `.chezmoi.homeDir`, so they resolve against each machine's home directory. The symlinks point to the live agreement. Chezmoi stores its encrypted snapshot until the next `add`.
