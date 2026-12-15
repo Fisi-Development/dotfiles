@@ -22,7 +22,7 @@ FROZEN_CLAUDE = (
     r'NotebookEdit|mcp__t3-code__t3_thread_launch|mcp__t3-code__t3_thread_read|'
     r'mcp__t3-code__t3_background_wait|mcp__t3-code__t3_theme_set|'
     r'mcp__t3-code__(pull_request|ci)_[a-z_]+|mcp__harbor-hub__hub__approval_wait|'
-    r'mcp__(harbor-hub__)?linear__save_comment)$'
+    r'mcp__(harbor-hub__)?linear__save_comment|Workflow)$'
 )
 # Tool-only library entries (Harbor skills/skill-router/scripts/library_steer.py HOOK_TOOL_NAMES):
 # a library.toml entry that selects on one of these tools never fires unless the matcher admits it.
@@ -30,7 +30,7 @@ CLAUDE_TOOL_ONLY = (
     'mcp__t3-code__t3_background_wait', 'mcp__t3-code__t3_theme_set', 'mcp__t3-code__pull_request_read',
     'mcp__t3-code__pull_request_create', 'mcp__t3-code__pull_request_merge', 'mcp__t3-code__ci_logs',
     'mcp__harbor-hub__hub__approval_wait', 'mcp__harbor-hub__linear__save_comment',
-    'mcp__linear__save_comment',
+    'mcp__linear__save_comment', 'Workflow',
 )
 CODEX_TOOL_ONLY = (
     'mcp__t3_code__t3_background_wait', 'mcp__t3-code__t3_theme_set', 'mcp__t3_code_direct__pull_request_read',
