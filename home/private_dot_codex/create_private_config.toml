@@ -1,5 +1,5 @@
 model = "gpt-6.3-astra"
-model_reasoning_effort = "medium"
+model_reasoning_effort = "low"
 service_tier = "default"
 approvals_reviewer = "auto_review"
 default_permissions = ":workspace"
