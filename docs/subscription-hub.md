@@ -124,3 +124,28 @@ Files that Codex created in the hub homes while running from a Harbor mesh sessi
 ## Account order
 
 Codex requests use the work account first and fall back to the personal account. The hub chooses from the ready accounts with the highest `priority`, so the work auth file carries `"priority": 10` and the personal one keeps the default 0. An account at its quota limit cools down and stops counting as ready, which sends new requests to the next priority until the work quota resets. Change it in the management dashboard (**Auth Files**, then the account's Priority) or with `PATCH /v0/management/auth-files/fields` and `{"name": "<auth file>", "priority": <n>}`. The value is stored in the auth file and survives restarts.
+
+### Early Codex weekly resets
+
+On m6 and m6-2, `hub-quota.timer` checks the local CLIProxyAPI every minute.
+When the work account has a credential quota cooldown, the service reads
+OpenAI usage through that account. It requires available quota across all
+reported windows and a weekly deadline later than the cached cooldown.
+It rechecks the local timers before clearing the work cooldown. It then releases
+personal Codex session bindings so the next selection can use work. In-flight
+requests can finish. The service never redeems a reset or restarts the proxy.
+
+Install or update on each hub from the dotfiles checkout with
+`tools/hub-quota/install.sh`. This Linux service runs only on the two proxy
+hosts. It uses systemd LoadCredential with the hub's existing T3 usage source.
+If that source ID changes, update the installer and rerun it. The service calls
+the loopback management endpoint on port 8317. Check the timer with
+`systemctl --user list-timers hub-quota.timer` and inspect recoveries with
+`journalctl --user -u hub-quota.service -n 20`. A failed check retries on
+the next tick. Stop automatic checks with
+`systemctl --user disable --now hub-quota.timer`.
+
+To exercise the installed binary without using a real reset, run
+`PROXY_BINARY="$HOME/cliproxyapi/cli-proxy-api" python3 -m unittest discover -s tools/hub-quota -v`.
+The integration test starts a separate loopback proxy with temporary accounts,
+a saved cooldown and simulated OpenAI usage.

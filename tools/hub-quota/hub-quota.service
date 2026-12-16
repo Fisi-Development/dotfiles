@@ -1,0 +1,13 @@
+[Unit]
+Description=Reconcile early Codex weekly resets with CLIProxyAPI
+After=cliproxyapi-personal.service
+Requisite=cliproxyapi-personal.service
+
+[Service]
+Type=oneshot
+StateDirectory=hub-quota
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=65
+ExecStart=/usr/bin/python3 %h/cliproxyapi/hub-quota/recover.py

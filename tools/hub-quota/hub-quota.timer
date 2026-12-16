@@ -1,0 +1,10 @@
+[Unit]
+Description=Check CLIProxyAPI for stale Codex quota cooldowns
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=60s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target
