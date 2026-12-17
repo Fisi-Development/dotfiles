@@ -47,7 +47,9 @@ they were restored; the fifth, a citation, is under "Project action gates".
 - A GPT coordinator dispatching the GLM executor: the coordinator's model does
   not determine the reviewer's destination (the policy's opening paragraph has
   executor and destination evaluated separately).
-- FireRouter uses the `scout` role in `~/.agents/model-policy.toml`.
+- The DeepSeek Ultra-fast scout replaces FireRouter in the model policy.
+  FireRouter remains an explicit route for tasks such as `t3-swarm` and
+  `swarm-sweep` build lanes. It does not identify the answering model.
 - FireRouter grant: Royal, 2026-11-10, for scouting. Its executor trial
   (2026-11-10) ended 2026-11-20, when Royal moved implementers back to Sol.
   On 2026-11-30 Royal authorized FireRouter for test-gated implementation

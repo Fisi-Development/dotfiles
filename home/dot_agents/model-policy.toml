@@ -13,7 +13,7 @@ captain = "claude/opus@medium"      # bosun captains, Auspex/Lookout overseers: 
 executor = ["gpt/astra@low", "gpt/astra@medium"]  # closed contracts; Neon delegates implementation to Astra Low or Astra Medium (Royal, 2026-12-16), raising effort one level per miss, to xhigh
 light = "gpt/terra@low"              # recon and one-shot mechanical edits; Harbor D066 (2026-11-05 scout benchmark) picked Terra; fast mode dropped 2026-11-07 (Royal: measurements say avoid fast mode, Claude and GPT priority tier alike)
 # light = "claude/haiku@medium"      # UNCONFIRMED option (2026-10-08): bills the Claude subscription
-scout = "firerouter/router"          # wide read-only scout fan-outs (3+ at once); Harbor research 2026-11-10 scout-bench-opencode: 38.5 and 37 of 40 blind, every verdict right (Royal, 2026-11-10)
+scout = "deepseek/ultrafast"         # read-only scouting via company LiteLLM
 reviewer = "glm/flash"               # company LiteLLM review grant, 2026-10-05; parent reviews deliverables too
 premium = "claude/opus"              # judges, never types: cross-family review of GPT-authored work (2026-11-07, token-spend routing), so Claude keeps review when orchestrator moves to GPT
 security = "gemini/neon"             # cross-family security reviewer (Royal, 2026-12-07); pinned on antigravity
@@ -21,6 +21,7 @@ security = "gemini/neon"             # cross-family security reviewer (Royal, 20
 [pins]                               # GPT, Claude, and Grok tiers auto-resolve to the newest slug; pin only to hold one back
 "gpt/astra" = "gpt-6.3-astra"
 "glm/flash" = "fireworks_ai/accounts/fireworks/models/glm-5p3-flash"
+"deepseek/ultrafast" = "fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast"
 "firerouter/router" = "accounts/fireworks/routers/firerouter"
 "gemini/neon" = "gemini-4-neon"
 
@@ -36,7 +37,7 @@ codex_home = "~/.codex-hub-personal" # T3 personal subscription hub
 [wallets.claude]
 kind = "subscription"
 
-[wallets.company-litellm]             # company gateway verified 2026-10-05; GLM review and FireRouter scout/test-gated write grants
+[wallets.company-litellm]             # company gateway verified 2026-10-05; GLM review, DeepSeek scouting and FireRouter grants
 kind = "metered"
 
 [wallets.antigravity]                 # Antigravity subscription for Gemini/Neon security review
@@ -88,6 +89,21 @@ wallet = "company-litellm"
 
 [[routes]]
 family = "glm"
+via = "cli"
+harness = "opencode"
+provider = "litellm"
+wallet = "company-litellm"
+
+# DeepSeek: read-only scouts through the company gateway.
+[[routes]]
+family = "deepseek"
+via = "native"
+harness = "opencode"
+provider = "litellm"
+wallet = "company-litellm"
+
+[[routes]]
+family = "deepseek"
 via = "cli"
 harness = "opencode"
 provider = "litellm"
