@@ -7,6 +7,11 @@ sources, dates, rationale and examples. Nothing here grants or limits anything,
 and the classifier adapters do not install it. When the two seem to disagree,
 the policy wins.
 
+## DeepSeek scout grant: Royal, 2026-12-17, T3 thread 5ad931d5
+
+Royal chose DeepSeek 1214 Ultra-fast as the global read-only scout through
+company LiteLLM. FireRouter remains available for assigned implementation.
+
 ## Keeping the policy within its size limit
 
 The policy has a 20,000-byte limit (raised from 17,000 on 26 Nov 2026; dotfiles
@@ -47,7 +52,9 @@ they were restored; the fifth, a citation, is under "Project action gates".
 - A GPT coordinator dispatching the GLM executor: the coordinator's model does
   not determine the reviewer's destination (the policy's opening paragraph has
   executor and destination evaluated separately).
-- FireRouter uses the `scout` role in `~/.agents/model-policy.toml`.
+- The DeepSeek Ultra-fast scout replaces FireRouter in the model policy.
+  FireRouter remains an explicit route for tasks such as `t3-swarm` and
+  `swarm-sweep` build lanes. It does not identify the answering model.
 - FireRouter grant: Royal, 2026-11-10, for scouting. Its executor trial
   (2026-11-10) ended 2026-11-20, when Royal moved implementers back to Sol.
   On 2026-11-30 Royal authorized FireRouter for test-gated implementation

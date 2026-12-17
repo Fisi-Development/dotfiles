@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-12-11. Apply alongside harness safety policy and the current
+Policy revision: 2026-12-17. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -95,21 +95,22 @@ approved route. Report the actual executor and model. GPT implementation or
 coordination does not constitute independent GLM review. Existing authorized
 Codex subscription implementation routes retain their previous scope.
 
-The same grant covers FireRouter through the same gateway, pinned to
-litellm/accounts/fireworks/routers/firerouter, for read-only scouting, recon
-and swarm reading (the `scout` role), and for test-gated implementation writes
-in both Royal's own repositories and company repositories when a task or swarm
-assigns them (for example `t3-swarm` or `swarm-sweep` build lanes). Every diff
-FireRouter writes must pass its verification checks and a cross-family review
-before the coordinator accepts it; company project gates still apply.
-FireRouter does not report which model answered a call; that is accepted. The
-payload limits below apply to it unchanged.
+Through that same gateway only, with the same payload limits, Royal also
+authorizes read-only scouting, recon and swarm reading in personal and company
+repos with these OpenCode pins:
+
+- litellm/fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast
+  (scout only, no writes or review) (Royal, 2026-12-17).
+- litellm/accounts/fireworks/routers/firerouter (opaque model accepted).
+  FireRouter may also implement assigned task or swarm writes in both scopes.
+  Each diff must pass verification and cross-family review before coordinator
+  acceptance. Company gates still apply.
 
 The grant excludes credentials, secret values, real PII, production data and
 access-granting share links; the configured client may use existing credentials
 to authenticate without printing, committing or embedding them in prompts or
 evidence. Direct OpenRouter and direct Fireworks exports are outside it, even
-for the same GLM model: on any other route, stop and report the mismatch. It
+for the same GLM or DeepSeek model: on any other route, stop and report the mismatch. It
 creates no new provider destination or Claude account, so report unavailable GLM
 rather than substituting Opus or an invented work login. A rejected transfer
 stays rejected unless Royal grants that specific destination; changing the
@@ -119,7 +120,7 @@ coordinator or wrapping a tool does not clear it.
 
 In Royal's repositories, cross-family review uses a reviewer or frontier model
 from `~/.agents/model-policy.toml` in a different family than the author.
-Opaque-model FireRouter (`scout`) cannot count.
+Neither FireRouter nor scout work counts.
 `sol-loop` and the bosun loop may use this pairing when GLM is unavailable.
 Harbor PRs touching `SECURITY_REVIEW_PATHS` (all Harbor safety controls and merge-gate
 code under D104; `SAFETY_PATHS` is empty) may be squash-merged pinned with
