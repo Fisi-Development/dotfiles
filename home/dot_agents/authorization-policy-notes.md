@@ -7,6 +7,11 @@ sources, dates, rationale and examples. Nothing here grants or limits anything,
 and the classifier adapters do not install it. When the two seem to disagree,
 the policy wins.
 
+## DeepSeek scout grant: Royal, 2026-12-17, T3 thread 5ad931d5
+
+Royal chose DeepSeek 1214 Ultra-fast as the global read-only scout through
+company LiteLLM. FireRouter remains available for assigned implementation.
+
 ## Keeping the policy within its size limit
 
 The policy has a 20,000-byte limit (raised from 17,000 on 26 Nov 2026; dotfiles

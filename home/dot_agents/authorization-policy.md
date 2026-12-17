@@ -100,7 +100,7 @@ authorizes read-only scouting, recon and swarm reading in personal and company
 repos with these OpenCode pins:
 
 - litellm/fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast
-  (scout only, no writes or review).
+  (scout only, no writes or review) (Royal, 2026-12-17).
 - litellm/accounts/fireworks/routers/firerouter (opaque model accepted).
   FireRouter may also implement assigned task or swarm writes in both scopes.
   Each diff must pass verification and cross-family review before coordinator
@@ -110,7 +110,7 @@ The grant excludes credentials, secret values, real PII, production data and
 access-granting share links; the configured client may use existing credentials
 to authenticate without printing, committing or embedding them in prompts or
 evidence. Direct OpenRouter and direct Fireworks exports are outside it, even
-for the same GLM model: on any other route, stop and report the mismatch. It
+for the same GLM or DeepSeek model: on any other route, stop and report the mismatch. It
 creates no new provider destination or Claude account, so report unavailable GLM
 rather than substituting Opus or an invented work login. A rejected transfer
 stays rejected unless Royal grants that specific destination; changing the
