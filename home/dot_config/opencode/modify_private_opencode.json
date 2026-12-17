@@ -1,23 +1,30 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /*
   OpenCode owns this file (Telepathica, Lore and agent installers write it), so
-  this only adds the FireRouter model to the company LiteLLM provider when the
+  this adds FireRouter and the pinned DeepSeek routes to the company LiteLLM provider when the
   host already has that provider (authorization-policy.md, "Authorized company
   GLM review", FireRouter paragraph, Royal 2026-11-10). It reads both the
   current schema (provider.litellm.options.baseURL) and the older one the
   desktop still uses (providers.litellm.settings.baseURL). A host without the
-  provider, or one that already lists the model, gets its file back byte for
+  provider, or one that already lists every model, gets its file back byte for
   byte; otherwise the file is rewritten as pretty JSON with sorted keys.
   Comments are accepted on read (fromJsonc) and dropped by that rewrite.
 */ -}}
 {{- $gateway := "https://litellm-dev.infinituspay.com/v1" -}}
-{{- $model := "accounts/fireworks/routers/firerouter" -}}
+{{- $catalog := dict "accounts/fireworks/routers/firerouter" "FireRouter" -}}
+{{- $base := "fireworks_ai/accounts/fireworks" -}}
+{{- $flash := "deepseek-v4p1-flash-1214" -}}
+{{- $label := "DeepSeek V4.1 Flash 1214" -}}
+{{- $_ := set $catalog (printf "%s/models/%s" $base $flash) (printf "%s Standard" $label) -}}
+{{- range $suffix, $tier := dict "flex" "Flex" "spot" "Spot" "ultrafast" "Ultra-fast (Preview)" "us" "US Standard" "us-spot" "US Spot" -}}
+{{-   $_ := set $catalog (printf "%s/routers/%s-%s" $base $flash $suffix) (printf "%s %s" $label $tier) -}}
+{{- end -}}
 {{- $changed := false -}}
 {{- $doc := dict -}}
 {{- if trim .chezmoi.stdin -}}
 {{-   $doc = fromJsonc .chezmoi.stdin -}}
 {{- end -}}
-{{- range $pair := list (list "provider" "options" (dict "name" "FireRouter" "tool_call" true)) (list "providers" "settings" (dict "name" "FireRouter" "modelID" $model)) -}}
+{{- range $pair := list (list "provider" "options") (list "providers" "settings") -}}
 {{-   $top := index $pair 0 -}}
 {{-   $optKey := index $pair 1 -}}
 {{-   if hasKey $doc $top -}}
@@ -33,10 +40,16 @@
 {{-         if hasKey $p "models" -}}
 {{-           $models = index $p "models" -}}
 {{-         end -}}
-{{-         if not (hasKey $models $model) -}}
-{{-           $_ := set $models $model (index $pair 2) -}}
-{{-           $_ := set $p "models" $models -}}
-{{-           $changed = true -}}
+{{-         range $model, $name := $catalog -}}
+{{-           if not (hasKey $models $model) -}}
+{{-             $entry := dict "name" $name "tool_call" true -}}
+{{-             if eq $top "providers" -}}
+{{-               $entry = dict "name" $name "modelID" $model -}}
+{{-             end -}}
+{{-             $_ := set $models $model $entry -}}
+{{-             $_ := set $p "models" $models -}}
+{{-             $changed = true -}}
+{{-           end -}}
 {{-         end -}}
 {{-       end -}}
 {{-     end -}}
