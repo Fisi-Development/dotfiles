@@ -109,8 +109,10 @@ Because the hub pools Codex, Claude, and Antigravity credentials on one port,
 CLIProxyAPI's raw `/v1/models?client_version=...` response includes non-Codex
 models as synthesized Codex entries. The hub enables the local response
 interceptor plugin `codex-models-only` (`~/cliproxyapi/personal/plugins/linux/amd64/codex-models-only.so`,
-source on burnbutu in `/home/royalaid/cliproxyapi/personal/plugins-src/codex-models-only`)
+source in [tools/codex-models-only](../tools/codex-models-only))
 under `plugins.configs.codex-models-only` in `~/cliproxyapi/personal/config.yaml`.
+In T3 Code, select the personal Codex hub, GPT 6.3 Astra, then **Reasoning → Persistent**. If the picker has an older catalog, refresh the provider models. The plugin adds this option only to models with native Persistent instructions and leaves their default effort unchanged.
+
 It queries `host.auth.models` and filters only Codex catalog responses
 (`{"models": [...]}` on the OpenAI handler) down to models registered under
 `allowed-providers` (default `["codex"]`), leaving standard OpenAI `/v1/models`,
