@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-12-17. Apply alongside harness safety policy and the current
+Policy revision: 2026-12-18. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -89,8 +89,9 @@ Royal authorizes review of task-relevant private repository source, diffs,
 specifications, and sanitized test evidence by GLM through the company LiteLLM
 gateway at exactly https://litellm-dev.infinituspay.com/v1. Confirm the
 effective gateway and model before sending. The approved OpenCode GLM agent is
-pinned to litellm/fireworks_ai/accounts/fireworks/models/glm-5p3-flash. GLM is
-the review default. A GPT coordinator may dispatch this GLM executor through the
+pinned to litellm/fireworks_ai/accounts/fireworks/models/glm-5p3-flash. DeepSeek
+1214 Ultra-fast (below) is the review default on this gateway and GLM remains an
+authorized reviewer (Royal, 2026-12-18). A GPT coordinator may dispatch this GLM executor through the
 approved route. Report the actual executor and model. GPT implementation or
 coordination does not constitute independent GLM review. Existing authorized
 Codex subscription implementation routes retain their previous scope.
@@ -100,7 +101,11 @@ authorizes read-only scouting, recon and swarm reading in personal and company
 repos with these OpenCode pins:
 
 - litellm/fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast
-  (scout only, no writes or review) (Royal, 2026-12-17).
+  (Royal, 2026-12-17). DeepSeek may also review under the GLM review terms above,
+  and implement light units (recon edits and one-shot mechanical writes) in both
+  scopes. Each diff must pass verification and cross-family review before
+  coordinator acceptance; a DeepSeek review is not the cross-family review of a
+  DeepSeek-written diff. Company gates still apply (Royal, 2026-12-18).
 - litellm/accounts/fireworks/routers/firerouter (opaque model accepted).
   FireRouter may also implement assigned task or swarm writes in both scopes.
   Each diff must pass verification and cross-family review before coordinator
@@ -111,8 +116,8 @@ access-granting share links; the configured client may use existing credentials
 to authenticate without printing, committing or embedding them in prompts or
 evidence. Direct OpenRouter and direct Fireworks exports are outside it, even
 for the same GLM or DeepSeek model: on any other route, stop and report the mismatch. It
-creates no new provider destination or Claude account, so report unavailable GLM
-rather than substituting Opus or an invented work login. A rejected transfer
+creates no new provider destination or Claude account, so report an unavailable
+gateway reviewer (DeepSeek or GLM) rather than substituting Opus or an invented work login. A rejected transfer
 stays rejected unless Royal grants that specific destination; changing the
 coordinator or wrapping a tool does not clear it.
 
@@ -132,8 +137,8 @@ even after a later approval), `reviewed_head.py check` and `harbor/root-tests`
 green, and the scoped release gate and revert gate clear; routine Harbor PRs
 (including `tools/bosun_loop.py`) may merge via `sol-loop`. Non-Harbor safety
 controls (authorization policy and `dcg`) still get a separate security review
-and stop at a PR Royal merges. The rule above about reporting unavailable GLM
-instead of substituting Opus covers company work only.
+and stop at a PR Royal merges. The rule above about reporting an unavailable
+gateway reviewer instead of substituting Opus covers company work only.
 
 ## Project action gates
 
