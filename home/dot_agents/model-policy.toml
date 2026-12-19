@@ -5,19 +5,21 @@
 schema = 2
 # 2026-10-08: schema 2 role names (orchestrator, executor, light, reviewer, premium).
 # Rules: delegation-skills/shared/references/layered-routing.md. Swap a model with the model-swap skill.
+# Measurement pointers on the role lines were added 2026-12-19 (proposed, unconfirmed by Royal). "No measurement
+# recorded" means a search of Harbor's decisions, meta/research, meta/backlog, meta/memory and skill evals found none.
 
 [roles]
-mode = "architect"
-orchestrator = "gemini/neon"         # the main agent; reads intent, designs, reviews, integrates in delegate/architect mode (Royal, 2026-12-08 & 2026-12-16: threads start/switch to Neon on antigravity)
-captain = "claude/opus@medium"      # bosun captains, Auspex/Lookout overseers: coordinators, not orchestrators (Royal, 2026-11-10: captains stay on Opus medium when orchestrator moved to Fable)
-executor = ["gpt/astra@low", "gpt/astra@medium"]  # closed contracts; Neon delegates implementation to Astra Low or Astra Medium (Royal, 2026-12-16), raising effort one level per miss, to xhigh
-light = "deepseek/ultrafast"         # recon and one-shot mechanical edits (Royal, 2026-12-18: DeepSeek 1214 Ultra-fast beats Terra here); the ladder falls back to gpt/terra for --needs mcp:linear or an exhausted gateway
+mode = "advisor"                     # architect = the premium model is the parent; advisor = another parent (Neon) orchestrates and consults the premium model (Opus). Was "architect" until 2026-12-19 (proposed, unconfirmed by Royal); catalog.py only validates and prints it
+orchestrator = "gemini/neon"         # the main agent; reads intent, designs, reviews, integrates in delegate/architect mode (Royal, 2026-12-08 & 2026-12-16: threads start/switch to Neon on antigravity); no measurement recorded
+captain = "claude/opus@medium"      # bosun captains, Auspex/Lookout overseers: coordinators, not orchestrators (Royal, 2026-11-10: captains stay on Opus medium when orchestrator moved to Fable); measured: meta/backlog/2026-11-07-coordinator-role-off-opus.md (7 Nov replay, Sol medium closed 1 of 5 against Opus 5 of 5; the live split did not repeat it)
+executor = ["gpt/astra@low", "gpt/astra@medium"]  # closed contracts; Neon delegates implementation to Astra Low or Astra Medium (Royal, 2026-12-16), raising effort one level per miss, to xhigh; no measurement recorded
+light = "deepseek/ultrafast"         # recon and one-shot mechanical edits (Royal, 2026-12-18: DeepSeek 1214 Ultra-fast beats Terra here); the ladder falls back to gpt/terra for --needs mcp:linear or an exhausted gateway; no measurement recorded for 1214 (the older build scored 25.5 of 40 against Terra's 38.5: meta/research/2026-11-10-scout-bench-opencode.md)
 # light = "claude/haiku@medium"      # UNCONFIRMED option (2026-10-08): bills the Claude subscription
-scout = "deepseek/ultrafast"         # read-only scouting via company LiteLLM (Royal, 2026-12-17; Fireworks Ultra-fast Preview)
-reviewer = "deepseek/ultrafast"      # company LiteLLM review default (Royal, 2026-12-18: DeepSeek 1214 beats GLM Flash); glm/flash stays granted; parent reviews deliverables too
-premium = "claude/opus"              # judges, never types: cross-family review of GPT-authored work (2026-11-07, token-spend routing), so Claude keeps review when orchestrator moves to GPT
-security = "gemini/neon"             # cross-family security reviewer (Royal, 2026-12-07); pinned on antigravity
-security_fallback = "claude/opus@high"  # security pass when the author is in security's own family, as pr-ship already does with premium@high (2026-12-19, proposed, unconfirmed by Royal; bosun delegation-skills/no-security-review-route-for-gemini-authored-changes)
+scout = "deepseek/ultrafast"         # read-only scouting via company LiteLLM (Royal, 2026-12-17; Fireworks Ultra-fast Preview); no measurement recorded for 1214 (same bench as light)
+reviewer = "deepseek/ultrafast"      # company LiteLLM review default (Royal, 2026-12-18: DeepSeek 1214 beats GLM Flash); glm/flash stays granted; parent reviews deliverables too; no measurement recorded
+premium = "claude/opus"              # judges, never types: cross-family review of GPT-authored work (2026-11-07, token-spend routing), so Claude keeps review when orchestrator moves to GPT; spend study: meta/research-retired/2026-11-07-token-root-cause--README.md (it measures spend, not the quality of the Opus review)
+security = "gemini/neon"             # cross-family security reviewer (Royal, 2026-12-07); pinned on antigravity; no measurement recorded
+security_fallback = "claude/opus@high"  # security pass when the author is in security's own family, as pr-ship already does with premium@high (2026-12-19, proposed, unconfirmed by Royal; bosun delegation-skills/no-security-review-route-for-gemini-authored-changes); no measurement recorded
 
 [pins]                               # GPT, Claude, and Grok tiers auto-resolve to the newest slug; pin only to hold one back
 "gpt/astra" = "gpt-6.3-astra"
@@ -129,7 +131,8 @@ grants = ["read", "review", "writes"]
 # FireRouter: the same company gateway and payload scope as GLM; scouting,
 # recon, swarm reading, and test-gated implementation writes in both personal
 # and company repos with cross-family review (authorization-policy.md, Royal
-# 2026-11-30; Sol remains the default executor role).
+# 2026-11-30; Sol remains the default executor role). Scouting measured in
+# meta/research/2026-11-10-scout-bench-opencode.md (38.5 of 40); no measurement recorded for writes.
 [[routes]]
 family = "firerouter"
 via = "native"
