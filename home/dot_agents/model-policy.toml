@@ -17,6 +17,7 @@ scout = "deepseek/ultrafast"         # read-only scouting via company LiteLLM (R
 reviewer = "deepseek/ultrafast"      # company LiteLLM review default (Royal, 2026-12-18: DeepSeek 1214 beats GLM Flash); glm/flash stays granted; parent reviews deliverables too
 premium = "claude/opus"              # judges, never types: cross-family review of GPT-authored work (2026-11-07, token-spend routing), so Claude keeps review when orchestrator moves to GPT
 security = "gemini/neon"             # cross-family security reviewer (Royal, 2026-12-07); pinned on antigravity
+security_fallback = "claude/opus@high"  # security pass when the author is in security's own family, as pr-ship already does with premium@high (2026-12-19, proposed, unconfirmed by Royal; bosun delegation-skills/no-security-review-route-for-gemini-authored-changes)
 
 [pins]                               # GPT, Claude, and Grok tiers auto-resolve to the newest slug; pin only to hold one back
 "gpt/astra" = "gpt-6.3-astra"
