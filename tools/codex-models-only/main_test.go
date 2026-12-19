@@ -222,20 +222,12 @@ func TestParseAllowedProvidersYAML(t *testing.T) {
 	}
 }
 
-func TestPersistent(t *testing.T) {
-	original := json.RawMessage(`{"model_messages":{"persistent_instructions":"native"},"supported_reasoning_levels":[{"effort":"high","extra":1}],"default_reasoning_level":"high"}`)
-	result := advertisePersistent(original)
-	var got map[string]any
-	if json.Unmarshal(result, &got) != nil || got["default_reasoning_level"] != "high" {
-		t.Fatal(string(result))
-	}
-	levels := got["supported_reasoning_levels"].([]any)
-	if len(levels) != 2 || levels[0].(map[string]any)["extra"] != float64(1) || levels[1].(map[string]any)["effort"] != "persistent" {
-		t.Fatal(string(result))
-	}
-	for _, raw := range []json.RawMessage{result, json.RawMessage(`{"supported_reasoning_levels":[{"effort":"high"}]}`), json.RawMessage(`{"model_messages":{"persistent_instructions":" "},"supported_reasoning_levels":[{"effort":"high"}]}`), json.RawMessage(`{"model_messages":{"persistent_instructions":"native"}}`)} {
-		if string(advertisePersistent(raw)) != string(raw) {
-			t.Fatal(string(raw))
-		}
+func TestCatalogPreservesNativeEfforts(t *testing.T) {
+	defer mockHostAuthModels([]hostAuthModels{{Provider: "codex", Models: []string{"gpt-6.3-astra", "gpt-6-luna"}}})()
+	catalog := []byte(`{"models":[{"slug":"gpt-6.3-astra","supported_reasoning_levels":[{"effort":"medium"},{"effort":"persistent"}]},{"slug":"gpt-6-luna","model_messages":{"persistent_instructions":"native"},"supported_reasoning_levels":[{"effort":"medium"}]}]}`)
+	resp := callIntercept(t, responseInterceptRequest{Kind: responseInterceptKindModels, SourceFormat: "openai", Body: catalog})
+	var got, want any
+	if json.Unmarshal(catalog, &want) != nil || json.Unmarshal(resp.Body, &got) != nil || !reflect.DeepEqual(want, got) {
+		t.Fatalf("catalog changed: %s", resp.Body)
 	}
 }

@@ -14,7 +14,7 @@ import (
 
 const (
 	pluginID            = "codex-models-only"
-	pluginVersion       = "1.1.0"
+	pluginVersion       = "1.0.0"
 	pluginSchemaVersion = uint32(10)
 
 	methodPluginRegister        = "plugin.register"
@@ -305,7 +305,7 @@ func interceptResponse(request []byte) ([]byte, error) {
 			continue
 		}
 		if _, keep := allowedSlugs[strings.TrimSpace(meta.Slug)]; keep {
-			filtered = append(filtered, advertisePersistent(entry))
+			filtered = append(filtered, entry)
 		}
 	}
 
@@ -397,40 +397,4 @@ func errorEnvelope(code, message string) []byte {
 		return []byte(`{"ok":false,"error":{"code":"marshal_error","message":"failed to marshal error"}}`)
 	}
 	return raw
-}
-
-// Codex activates native persistent mode when the client selects this effort.
-// Only expose it when the model provides the corresponding instructions.
-func advertisePersistent(entry json.RawMessage) json.RawMessage {
-	var m struct {
-		Messages struct {
-			Instructions string `json:"persistent_instructions"`
-		} `json:"model_messages"`
-		Levels []json.RawMessage `json:"supported_reasoning_levels"`
-	}
-	if json.Unmarshal(entry, &m) != nil || strings.TrimSpace(m.Messages.Instructions) == "" || len(m.Levels) == 0 {
-		return entry
-	}
-	for _, raw := range m.Levels {
-		var level struct {
-			Effort string `json:"effort"`
-		}
-		if json.Unmarshal(raw, &level) != nil || level.Effort == "" || level.Effort == "persistent" {
-			return entry
-		}
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(entry, &fields) != nil {
-		return entry
-	}
-	levels, err := json.Marshal(append(m.Levels, json.RawMessage(`{"effort":"persistent","description":"Persistent mode for long-running tasks"}`)))
-	if err != nil {
-		return entry
-	}
-	fields["supported_reasoning_levels"] = levels
-	result, err := json.Marshal(fields)
-	if err != nil {
-		return entry
-	}
-	return result
 }

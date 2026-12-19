@@ -6,7 +6,7 @@ Local CLIProxyAPI v8 response-interceptor plugin for `cliproxyapi-personal` on `
 
 - Intercepts only `response.intercept_after` where `Kind == "model_list"` and `SourceFormat == "openai"` and the JSON payload has a top-level `"models"` array without `"data"` (i.e. Codex client catalog requests `GET /v1/models?client_version=...` and `GET /v1/models/<id>?client_version=...`).
 - Calls the CLIProxyAPI host callback `host.auth.models` and keeps only entries whose `slug` is registered under an allowed provider (`allowed-providers`, default `["codex"]`).
-- Adds `persistent` to the effort picker when the model supplies `model_messages.persistent_instructions` and an effort list. Codex 0.179.0 activates the mode when selected. The default effort stays unchanged.
+- Preserves the upstream effort list. A model can include Persistent instructions even when its proxy route rejects the mode.
 - Leaves standard OpenAI `GET /v1/models`, Anthropic/Claude `GET /v1/models`, Gemini `GET /v1beta/models`, Grok model listings, and all inference endpoints untouched.
 - Fails open (logs a warning via `host.log` and leaves the catalog unfiltered) if the host callback fails.
 

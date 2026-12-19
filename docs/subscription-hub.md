@@ -111,7 +111,7 @@ models as synthesized Codex entries. The hub enables the local response
 interceptor plugin `codex-models-only` (`~/cliproxyapi/personal/plugins/linux/amd64/codex-models-only.so`,
 source in [tools/codex-models-only](../tools/codex-models-only))
 under `plugins.configs.codex-models-only` in `~/cliproxyapi/personal/config.yaml`.
-In T3 Code, select the personal Codex hub, GPT 6.3 Astra, then **Reasoning → Persistent**. If the picker has an older catalog, refresh the provider models. The plugin adds this option only to models with native Persistent instructions and leaves their default effort unchanged.
+In T3 Code, select the personal Codex hub, GPT 6.3 Astra, then **Reasoning → Persistent**. If the picker has an older catalog, refresh the provider models. Use CLIProxyAPI 8.1.31 or a compatible newer release on both hubs. Codex sends `disabled` for Persistent. Version 8.1.21 rejects it with HTTP 400 even if the picker shows Persistent. Verify both a new Persistent turn and a switch from Medium in an existing thread. Check the WebSocket events for errors even if a retry succeeds.
 
 It queries `host.auth.models` and filters only Codex catalog responses
 (`{"models": [...]}` on the OpenAI handler) down to models registered under
