@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-12-18. Apply alongside harness safety policy and the current
+Policy revision: 2026-12-19. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -101,15 +101,14 @@ authorizes read-only scouting, recon and swarm reading in personal and company
 repos with these OpenCode pins:
 
 - litellm/fireworks_ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast
-  (Royal, 2026-12-17). DeepSeek may also review under the GLM review terms above,
-  and implement light units (recon edits and one-shot mechanical writes) in both
-  scopes. Each diff must pass verification and cross-family review before
-  coordinator acceptance; a DeepSeek review is not the cross-family review of a
-  DeepSeek-written diff. Company gates still apply (Royal, 2026-12-18).
-- litellm/accounts/fireworks/routers/firerouter (opaque model accepted).
-  FireRouter may also implement assigned task or swarm writes in both scopes.
-  Each diff must pass verification and cross-family review before coordinator
-  acceptance. Company gates still apply.
+  (Royal, 2026-12-17). DeepSeek may also review under the GLM terms above and
+  write light units and assigned task or swarm work in both scopes (2026-12-19).
+- litellm/accounts/fireworks/routers/firerouter (opaque model accepted), only
+  when Royal names it for a run; it may write assigned task or swarm work.
+
+Each DeepSeek or FireRouter diff passes verification and cross-family review
+before coordinator acceptance; a DeepSeek review is not the cross-family review
+of a DeepSeek-written diff. Company gates still apply.
 
 The grant excludes credentials, secret values, real PII, production data and
 access-granting share links; the configured client may use existing credentials
