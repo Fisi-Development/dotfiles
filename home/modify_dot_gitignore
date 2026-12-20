@@ -1,0 +1,7 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $rule := "**/guard-rs/target-*/" -}}
+{{- .chezmoi.stdin -}}
+{{- if not (has $rule (splitList "\n" (replace "\r\n" "\n" .chezmoi.stdin))) -}}
+{{- if and .chezmoi.stdin (not (hasSuffix "\n" .chezmoi.stdin)) }}{{ "\n" }}{{ end -}}
+{{ $rule }}
+{{ end -}}

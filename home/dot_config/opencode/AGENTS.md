@@ -10,6 +10,8 @@ Keep the literal substring `opencode` out of temp, scratch, and lane paths (agen
 
 ## Search and verification
 
+Search history on the current branch first. Across refs use `git log-code` (`git log --exclude='refs/t3/*' --all`). Include T3 checkpoints only for checkpoint work. Keep custom Cargo build directories outside the checkout.
+
 Read the pre-packed context in the brief first. When `repo_symbols.py` is available, use `find` to locate a symbol, `callers` to trace its uses, or `outline` to inspect a file before broad `rg` or `sed` sweeps. Keep tool calls focused on the relevant files and bound their output.
 
 Run the exact scoped check or test command in the brief. Report only files you observed, commands you ran, and their actual results. If a check is blocked, give the observed error. In repositories that enforce Landmines, omit prose comments in code, including `#` and `//` comments.

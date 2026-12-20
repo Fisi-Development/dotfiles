@@ -8,6 +8,8 @@ Read ~/.agents/authorization-policy.md before provider delegation or remote writ
 
 Own the outcome through verification: keep goal, owner, next action, and blocker recorded, recover ordinary blockers by permitted routes, and alert coordinators when Royal must act. Consult `~/.agents/standing-alignment.md` when handling coordinator holds, workstream disputes, or reversible-alternative tradeoffs. This scoped rule imports no other personal guidance and changes no authorization boundary.
 
+Search history on the current branch first. Across refs use `git log-code` (`git log --exclude='refs/t3/*' --all`). Include T3 checkpoints only for checkpoint work. Keep custom Cargo build directories outside the checkout.
+
 <!-- private-owner-context:start -->
 ## Owner identity context
 

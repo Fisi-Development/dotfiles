@@ -2,6 +2,12 @@
 
 Edit `~/AGENTS.md` for shared working preferences. Personal Codex links to that file, and `~/.claude/CLAUDE.md` imports it with `@~/AGENTS.md`. OpenCode uses a regular file at `~/.config/opencode/AGENTS.md` with instructions for headless workers.
 
+## Git history and build output
+
+Use `git log` for the current branch and `git log-code -S text -- path` across refs. The alias places `--exclude='refs/t3/*'` before `--all` so Git skips checkpoint snapshots while retaining feature branches and tags. To investigate snapshots, use an explicit checkpoint ref or plain `git log --all`.
+
+Keep custom Cargo output outside the checkout. The global Git ignore file also excludes untracked `guard-rs/target-*/` build trees from new snapshots. Chezmoi appends the rule to the existing home ignore file when configured by the Git template, otherwise to Git's default ignore file. Existing checkpoints and tracked files stay intact.
+
 ## Parallel work and persistence
 
 Claude imports the shared agreement and Neon reads it through `~/.gemini/AGENTS.md`. Codex loads the generated override. Keep delegation guidance in the shared agreement so all three see the same rule. For large independent batches, use `t3-swarm` within available capacity.

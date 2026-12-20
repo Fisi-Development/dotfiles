@@ -1,3 +1,9 @@
+{{ if stat (joinPath .chezmoi.homeDir ".gitignore") }}
+.config/git/ignore
+{{ else }}
+.gitignore
+{{ end }}
+
 # Python bytecode the tests leave beside home/ scripts; git ignores it too.
 **/__pycache__
 
