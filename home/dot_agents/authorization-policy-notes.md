@@ -60,6 +60,12 @@ they were restored; the fifth, a citation, is under "Project action gates".
   On 2026-11-30 Royal authorized FireRouter for test-gated implementation
   writes in both personal/Harbor and company repos (Sol remains the default
   `executor` role).
+- 2026-12-19, Royal: "swap all firerouter usages with deepseek 1214 ultrafast
+  going forward". DeepSeek takes FireRouter's assigned task and swarm writes and
+  every default FireRouter held (swarm lanes, fallback captains, the ladder).
+  FireRouter keeps its grant for runs where Royal names it, so a model-mix
+  experiment needs no policy edit. Company review stays as written: GLM, not
+  DeepSeek, cross-reviews a DeepSeek-written diff.
 - Royal has no Claude work account, which is why unavailable GLM is reported
   rather than replaced with an invented work login.
 

@@ -7,6 +7,9 @@ schema = 2
 # Rules: delegation-skills/shared/references/layered-routing.md. Swap a model with the model-swap skill.
 # Measurement pointers on the role lines were added 2026-12-19 (proposed, unconfirmed by Royal). "No measurement
 # recorded" means a search of Harbor's decisions, meta/research, meta/backlog, meta/memory and skill evals found none.
+# Explicit asks (Royal, 2026-12-19): to try a model mix for one run without editing this file, pass
+# catalog.py --mix ROLE=family/tier[@effort] (delegate.py --mix the same) or set
+# HARBOR_MODEL_MIX="ROLE=RUNG,ROLE=RUNG". A mixed rung passes every check below; edit [roles] only to keep it.
 
 [roles]
 mode = "advisor"                     # architect = the premium model is the parent; advisor = another parent (Neon) orchestrates and consults the premium model (Opus). Was "architect" until 2026-12-19 (proposed, unconfirmed by Royal); catalog.py only validates and prints it
@@ -37,6 +40,7 @@ security_fallback = "claude/opus@high"  # security pass when the author is in se
 order = "subscription-first"
 min_headroom_percent = 5
 roles = ["executor", "light", "scout"]
+exclude = ["firerouter/router"]        # Royal, 2026-12-19: DeepSeek replaces FireRouter; FireRouter runs only when named (--mix)
 
 # Route order is preference order: the first reachable route for a tier wins.
 [wallets.chatgpt-work]
@@ -50,7 +54,7 @@ codex_home = "~/.codex-hub-personal" # T3 personal subscription hub
 [wallets.claude]
 kind = "subscription"
 
-[wallets.company-litellm]             # company gateway verified 2026-10-05; GLM review, DeepSeek scouting and FireRouter grants
+[wallets.company-litellm]             # company gateway verified 2026-10-05; DeepSeek default, GLM review, FireRouter on explicit ask
 kind = "metered"
 
 [wallets.antigravity]                 # Antigravity subscription for Gemini/Neon security review
@@ -109,9 +113,9 @@ provider = "litellm"
 wallet = "company-litellm"
 grants = ["read", "review"]
 
-# DeepSeek: scouting, review and light writes through the company gateway. grants mirror
-# authorization-policy.md (Royal, 2026-12-18); its writes cover light units only, so DeepSeek
-# never holds executor or hard_start.
+# DeepSeek: scouting, review, light writes and assigned task or swarm writes through the company
+# gateway. grants mirror authorization-policy.md (Royal, 2026-12-18; swarm writes 2026-12-19, replacing
+# FireRouter). DeepSeek still holds no executor or hard_start role.
 [[routes]]
 family = "deepseek"
 via = "native"
@@ -128,10 +132,10 @@ provider = "litellm"
 wallet = "company-litellm"
 grants = ["read", "review", "writes"]
 
-# FireRouter: the same company gateway and payload scope as GLM; scouting,
-# recon, swarm reading, and test-gated implementation writes in both personal
-# and company repos with cross-family review (authorization-policy.md, Royal
-# 2026-11-30; Sol remains the default executor role). Scouting measured in
+# FireRouter: no role and off the ladder since 2026-12-19 (Royal: "swap all firerouter usages with
+# deepseek 1214 ultrafast going forward"). The route stays sanctioned so an explicit ask can name it
+# (catalog.py --mix light=firerouter/router). Same company gateway and payload scope as GLM; grants
+# per authorization-policy.md (Royal 2026-11-30). Scouting measured in
 # meta/research/2026-11-10-scout-bench-opencode.md (38.5 of 40); no measurement recorded for writes.
 [[routes]]
 family = "firerouter"
