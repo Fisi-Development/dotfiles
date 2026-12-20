@@ -491,22 +491,53 @@ class InstallerTests(unittest.TestCase):
         self.assertNotIn('authorization-policy', path.read_text())
         self.assertEqual(self.run_installer()['changed_paths'], [])
 
-    def test_codex_preamble_and_old_orphan_adoption(self):
+    def test_codex_strips_orphan_auto_review_and_stages_requirements(self):
         for name in ('.codex', '.codex-work'):
             with self.subTest(name=name):
                 self.write(name + '/config.toml', 'model = "fixture"\n\n[auto_review]\nextra_policy = ' + json.dumps("# Royal's shared authorization policy\nold") + '\n\n[other]\nvalue = 1\n')
-        self.run_installer('--apply')
+        managed = self.home / 'managed/requirements.toml'
+        summary = self.run_installer('--requirements-path', str(managed), '--apply')
         for name in ('.codex', '.codex-work'):
             data = tomllib.loads((self.home / name / 'config.toml').read_text())
-            self.assertEqual(data['auto_review']['extra_policy'], PREAMBLE + POLICY)
-            self.assertIn('## Launch modes', data['auto_review']['extra_policy'])
+            self.assertNotIn('auto_review', data)
             self.assertEqual(data['other'], {'value': 1})
             self.assertEqual(data['model'], 'fixture')
-        self.assertEqual(self.run_installer()['changed_paths'], [])
+        staged = tomllib.loads((self.home / '.agents/codex-requirements.toml').read_text())
+        self.assertEqual(staged['guardian_extra_policy'], PREAMBLE + POLICY)
+        self.assertIn('## Launch modes', staged['guardian_extra_policy'])
+        self.assertEqual(summary['codex_requirements'], {
+            'staged_path': str((self.home / '.agents/codex-requirements.toml').resolve()),
+            'managed_path': str(managed),
+            'managed_in_sync': False,
+        })
+        self.assertFalse(managed.exists())
+        self.assertEqual(self.run_installer('--requirements-path', str(managed))['changed_paths'], [])
+
+    def test_codex_install_requirements_merges_top_level_before_tables(self):
+        self.write('.codex/config.toml', 'model = "fixture"\n')
+        managed = self.write('managed/requirements.toml', '[auto_review]\nrequired_on_models = ["gpt-6.3-astra"]\n')
+        summary = self.run_installer('--requirements-path', str(managed), '--install-requirements', '--apply')
+        self.assertTrue(summary['codex_requirements']['managed_in_sync'])
+        data = tomllib.loads(managed.read_text())
+        self.assertEqual(data['guardian_extra_policy'], PREAMBLE + POLICY)
+        self.assertEqual(data['auto_review'], {'required_on_models': ['gpt-6.3-astra']})
+        second = self.run_installer('--requirements-path', str(managed), '--install-requirements')
+        self.assertEqual(second['changed_paths'], [])
+        self.assertTrue(second['codex_requirements']['managed_in_sync'])
+
+    def test_codex_unmanaged_guardian_extra_policy_is_refused(self):
+        self.write('.codex/config.toml', 'model = "fixture"\n')
+        managed = self.write('managed/requirements.toml', 'guardian_extra_policy = "foreign policy"\n')
+        result = subprocess.run([sys.executable, str(SCRIPT), '--home', str(self.home), '--guard-bin', str(self.guard),
+                                 '--updater-state', str(self.state), '--requirements-path', str(managed),
+                                 '--install-requirements', '--apply'], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('unmanaged guardian_extra_policy', result.stderr)
 
     def test_codex_dropped_only_the_end_marker(self):
         # Codex keeps the start comment above [auto_review] when it rewrites
-        # config.toml but drops the trailing end comment.
+        # config.toml but drops the trailing end comment; the migration still
+        # strips the dead block cleanly.
         old = 'extra_policy = ' + json.dumps("# Royal's shared authorization policy\nold")
         tails = {'.codex': '\n', '.codex-work': '\n\n[later]\nvalue = 2\n'}
         for name, tail in tails.items():
@@ -516,13 +547,15 @@ class InstallerTests(unittest.TestCase):
         for name, tail in tails.items():
             with self.subTest(name=name):
                 text = (self.home / name / 'config.toml').read_text()
-                self.assertEqual(text.count(installer.TSTART), 1)
-                self.assertEqual(text.count(installer.TEND), 1)
+                self.assertNotIn(installer.TSTART, text)
+                self.assertNotIn(installer.TEND, text)
                 data = tomllib.loads(text)
-                self.assertEqual(data['auto_review']['extra_policy'], PREAMBLE + POLICY)
+                self.assertNotIn('auto_review', data)
                 self.assertEqual(data['other'], {'value': 1})
                 if 'later' in tail:
                     self.assertEqual(data['later'], {'value': 2})
+        staged = tomllib.loads((self.home / '.agents/codex-requirements.toml').read_text())
+        self.assertEqual(staged['guardian_extra_policy'], PREAMBLE + POLICY)
         self.assertEqual(self.run_installer()['changed_paths'], [])
 
     def test_codex_dangling_start_marker_over_foreign_table_is_refused(self):
@@ -537,15 +570,18 @@ class InstallerTests(unittest.TestCase):
         self.write('.claude/settings.json', '{}')
         for name in ('.codex', '.codex-work'):
             self.write(name + '/config.toml', 'model = "fixture"\n')
-        preview = self.run_installer()
+        managed = self.home / 'managed/requirements.toml'
+        preview = self.run_installer('--requirements-path', str(managed), '--install-requirements')
         self.assertEqual((self.home / '.claude/settings.json').read_text(), '{}')
         self.assertTrue(preview['changed_paths'])
-        self.run_installer('--apply')
+        self.run_installer('--requirements-path', str(managed), '--install-requirements', '--apply')
         auto = json.loads((self.home / '.claude/settings.json').read_bytes())['autoMode']
-        policies = [auto['allow'][-1], auto['environment'][-1]]
-        for name in ('.codex', '.codex-work'):
-            policies.append(tomllib.loads((self.home / name / 'config.toml').read_text())
-                            ['auto_review']['extra_policy'])
+        policies = [
+            auto['allow'][-1],
+            auto['environment'][-1],
+            tomllib.loads((self.home / '.agents/codex-requirements.toml').read_text())['guardian_extra_policy'],
+            tomllib.loads(managed.read_text())['guardian_extra_policy'],
+        ]
         for policy in policies:
             with self.subTest(adapter=policies.index(policy)):
                 self.assertIn('When the task asks for a rollout, `chezmoi apply` and `chezmoi verify`', policy)
@@ -557,7 +593,7 @@ class InstallerTests(unittest.TestCase):
                              if line.startswith('Policy revision: '))
         revision = revision_line.split('. ', 1)[0] + '.'
         self.assertIn(revision, auto['environment'][-1])
-        self.assertEqual(self.run_installer()['changed_paths'], [])
+        self.assertEqual(self.run_installer('--requirements-path', str(managed), '--install-requirements')['changed_paths'], [])
 
 
 class GuardStatusTests(unittest.TestCase):

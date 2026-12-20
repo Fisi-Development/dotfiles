@@ -200,13 +200,45 @@ def object_start(text):
             return i
     raise ValueError('JSONC object expected')
 
-def atomic_write(path,text,expected):
+def default_requirements_path():
+    if os.name == 'nt':
+        program_data = os.environ.get('ProgramData') or r'C:\ProgramData'
+        return pathlib.Path(program_data) / 'OpenAI' / 'Codex' / 'requirements.toml'
+    return pathlib.Path('/etc/codex/requirements.toml')
+
+
+def managed_top_level_toml(text, start, end, body):
+    block=start+'\n'+body.rstrip()+'\n'+end
+    if start in text or end in text:
+        remove_block(text,start,end)  # Validate before replacement.
+        return re.sub(re.escape(start)+r'.*?'+re.escape(end),lambda _:block,text,flags=re.S)
+    stripped=text.lstrip('\r\n')
+    return (block+'\n\n'+stripped) if stripped else (block+'\n')
+
+
+def strip_toml_policy_block(text):
+    if text.count(TSTART)==1 and TEND not in text:
+        # Codex kept the start comment above [auto_review] and dropped the
+        # end comment; drop the dangling start and adopt the table below.
+        text=re.sub(r'^'+re.escape(TSTART)+r'[ \t]*\r?\n','',text,count=1,flags=re.M)
+    had_markers=TSTART in text or TEND in text
+    stripped=remove_block(text,TSTART,TEND)
+    if not had_markers:
+        stripped=adopt_orphan_auto_review(stripped)
+    return stripped
+
+
+def atomic_write(path,text,expected,mode=None):
     path.parent.mkdir(parents=True,exist_ok=True)
+    if mode is not None and os.name!='nt':
+        try: os.chmod(path.parent,0o755)
+        except OSError: pass
     fd,tmp=tempfile.mkstemp(prefix=path.name+'.policy-',dir=path.parent)
     try:
         with os.fdopen(fd,'w',encoding='utf-8',newline='') as f:
             f.write(text); f.flush(); os.fsync(f.fileno())
         if path.exists(): shutil.copymode(path,tmp)
+        elif mode is not None and os.name!='nt': os.chmod(tmp,mode)
         current=read_exact(path) if path.exists() else None
         if current!=expected: raise ValueError(str(path)+': concurrent edit before replacement')
         os.replace(tmp,path)
@@ -233,10 +265,11 @@ def managed_opencode_instruction(entry, home, targets):
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--home',type=pathlib.Path,default=pathlib.Path.home()); p.add_argument('--apply',action='store_true')
-    p.add_argument('--guard-bin',type=pathlib.Path); p.add_argument('--updater-state',type=pathlib.Path); args=p.parse_args()
+    p.add_argument('--guard-bin',type=pathlib.Path); p.add_argument('--updater-state',type=pathlib.Path)
+    p.add_argument('--requirements-path',type=pathlib.Path); p.add_argument('--install-requirements',action='store_true'); args=p.parse_args()
     # The overrides exist for fixture homes; on the real home they could fake a current guard.
-    if (args.guard_bin or args.updater_state) and args.home.resolve()==pathlib.Path.home().resolve():
-        p.error('--guard-bin and --updater-state are only for a fixture --home')
+    if (args.guard_bin or args.updater_state or args.requirements_path) and args.home.resolve()==pathlib.Path.home().resolve():
+        p.error('--guard-bin, --updater-state and --requirements-path are only for a fixture --home')
     home=args.home.resolve(); policy=home/'.agents/authorization-policy.md'; content=policy.read_text(encoding='utf-8'); digest=hashlib.sha256(content.encode()).hexdigest()
     # Instruction files are chezmoi snapshots shared by every host, so they name
     # the policy by a home-relative path; an absolute one drifts per host.
@@ -244,11 +277,14 @@ def main():
     pointer='Read '+shared+' before provider delegation or remote writes; apply it alongside project gates.'
     statepath=home/'.agents/authorization-adapter-state.json'
     nobackup=set()  # Files holding credentials get no plaintext backup copy.
+    filemodes={}
     state=json.loads(statepath.read_text(encoding='utf-8')) if statepath.exists() else {}; nextstate={}; planned={}
-    def put(path,text):
+    def put(path,text,mode=None):
         path=path.resolve(); old=read_exact(path) if path.exists() else None
         if path in planned and planned[path][1]!=text: raise ValueError('conflicting symlink targets')
-        if old!=text: planned[path]=(old,text)
+        if old!=text:
+            planned[path]=(old,text)
+            if mode is not None: filemodes[path]=mode
     def instruction(path,body):
         old=path.read_text(encoding='utf-8') if path.exists() else ''
         put(path,managed(old,START,END,body))
@@ -277,24 +313,51 @@ def main():
         put(path,generated); nobackup.add(path.resolve())
         telepathica={'path':str(path),'before':before,'after':dict(modes)}
         break
+    codex_found=False
     for name in ('.codex','.codex-work'):
         root=home/name; path=root/'config.toml'
         if not path.exists(): continue
-        old=path.read_text(encoding='utf-8')
-        if old.count(TSTART)==1 and TEND not in old:
-            # Codex kept the start comment above [auto_review] and dropped the
-            # end comment; drop the dangling start and adopt the table below.
-            old=re.sub(r'^'+re.escape(TSTART)+r'[ \t]*\r?\n','',old,count=1,flags=re.M)
-        stripped=remove_block(old,TSTART,TEND)
-        if TSTART not in old:
-            stripped=adopt_orphan_auto_review(stripped)
+        codex_found=True
+        old=read_exact(path)
+        stripped=strip_toml_policy_block(old)
         if 'auto_review' in tomllib.loads(stripped):
             raise ValueError(str(path)+': reconcile unmanaged auto_review first')
-        block='[auto_review]\nextra_policy = '+json.dumps(PREAMBLE+content,ensure_ascii=False)
-        generated=managed(old if TSTART in old else stripped,TSTART,TEND,block)
-        tomllib.loads(generated)
-        put(path,generated)
+        if stripped!=old:
+            cleaned=re.sub(r'(\r?\n){3,}','\r\n\r\n' if '\r\n' in old else '\n\n',stripped)
+            cleaned=(cleaned.rstrip()+'\n') if cleaned.strip() else ''
+            if '\r\n' in old and cleaned: cleaned=cleaned.replace('\r\n','\n').replace('\n','\r\n')
+            tomllib.loads(cleaned)
+            put(path,cleaned)
         instruction(root/'AGENTS.md',pointer)
+    codex_requirements=None
+    if codex_found or args.install_requirements:
+        # Codex 0.169+ ignores auto_review.extra_policy in user config.toml and reads
+        # top-level guardian_extra_policy from managed requirements.toml instead.
+        req_value=PREAMBLE+content
+        req_block='guardian_extra_policy = '+json.dumps(req_value,ensure_ascii=False)
+        def render_requirements(req_path):
+            old_req=read_exact(req_path) if req_path.exists() else ''
+            stripped_req=remove_block(old_req,TSTART,TEND)
+            if 'guardian_extra_policy' in tomllib.loads(stripped_req):
+                raise ValueError(str(req_path)+': reconcile unmanaged guardian_extra_policy first')
+            generated_req=managed_top_level_toml(old_req,TSTART,TEND,req_block)
+            parsed_req=tomllib.loads(generated_req)
+            if parsed_req.get('guardian_extra_policy')!=req_value:
+                raise ValueError(str(req_path)+': guardian_extra_policy must stay top-level in requirements.toml')
+            return generated_req
+        staged_req=home/'.agents/codex-requirements.toml'
+        put(staged_req,render_requirements(staged_req),mode=0o644)
+        managed_req=args.requirements_path if args.requirements_path is not None else default_requirements_path()
+        managed_in_sync=False
+        try:
+            if managed_req.exists():
+                managed_in_sync=tomllib.loads(read_exact(managed_req)).get('guardian_extra_policy')==req_value
+        except (OSError,tomllib.TOMLDecodeError):
+            managed_in_sync=False
+        if args.install_requirements:
+            put(managed_req,render_requirements(managed_req),mode=0o644)
+            managed_in_sync=True
+        codex_requirements={'staged_path':str(staged_req),'managed_path':str(managed_req),'managed_in_sync':managed_in_sync}
     def section(title):
         if '## '+title+'\n\n' not in content: raise ValueError(str(policy)+': policy lacks section '+title+'; apply the matching policy first')
         return content.split('## '+title+'\n\n',1)[1].split('\n## ',1)[0].strip()
@@ -380,7 +443,8 @@ def main():
             put(path,json.dumps(d,indent=2,ensure_ascii=False)+'\n')
     put(statepath,json.dumps(nextstate,indent=2,ensure_ascii=False)+'\n')
     print(json.dumps({'policy_sha256':digest,'apply':args.apply,'changed_paths':[str(x) for x in planned],
-                      'agent_guard':guard,'launch_mode':mode,'opencode_launch_mode':opencode_mode,'guarded_harnesses':list(GUARDED_HARNESSES),'telepathica':telepathica}))
+                      'agent_guard':guard,'launch_mode':mode,'opencode_launch_mode':opencode_mode,'guarded_harnesses':list(GUARDED_HARNESSES),
+                      'telepathica':telepathica,'codex_requirements':codex_requirements}))
     if args.apply:
         # Reject concurrent edits before writing any file. Each replacement is atomic;
         # the multi-file update is not a transaction. Rerun to finish interrupted installs.
@@ -391,6 +455,6 @@ def main():
             if path.exists() and path not in nobackup:
                 backup=path.with_name(path.name+'.before-shared-authorization')
                 if not backup.exists(): shutil.copy2(path,backup)
-            atomic_write(path,new,old)
+            atomic_write(path,new,old,mode=filemodes.get(path))
 
 if __name__=='__main__': main()
