@@ -148,8 +148,11 @@ def remove_block(text, start, end):
     if text.count(start)!=1 or text.count(end)!=1 or text.index(start)>=text.index(end):
         raise ValueError('malformed shared policy markers')
     a=text.index(start); b=text.index(end)+len(end)
-    if start==JSTART and text[b:b+1]=='\n': b+=1
+    if start==JSTART:
+        if text[b:b+2]=='\r\n': b+=2
+        elif text[b:b+1]=='\n': b+=1
     if a and text[a-1]=='\n': a-=1
+    if a and text[a-1]=='\r': a-=1
     return text[:a]+text[b:]
 
 def managed(text, start, end, body):
@@ -171,13 +174,15 @@ def adopt_orphan_auto_review(text):
     m=re.search(r'^\[auto_review\][ \t]*\r?\n',text,re.M)
     if not m: return text
     want={k:v for k,v in before.items() if k!='auto_review'}
-    head=text[:m.start()].rstrip()
+    nl='\r\n' if '\r\n' in text else '\n'
+    head=re.sub(r'(?:\r?\n[ \t]*)+$','',text[:m.start()])
+    if not head.strip(): head=''
     # The table ends at the next header line or at end of file; a '[' line
     # inside the policy string fails the parse check and is skipped.
     ends=[m.end()+x.start() for x in re.finditer(r'^\[',text[m.end():],re.M)]+[len(text)]
     for b in ends:
         tail=text[b:]
-        cut=(head+'\n\n'+tail if tail else head+'\n') if head else tail
+        cut=(head+nl+nl+tail if tail else head+nl) if head else tail
         try:
             if tomllib.loads(cut)==want: return cut
         except tomllib.TOMLDecodeError:
@@ -223,16 +228,52 @@ def strip_toml_policy_block(text):
         text=re.sub(r'^'+re.escape(TSTART)+r'[ \t]*\r?\n','',text,count=1,flags=re.M)
     had_markers=TSTART in text or TEND in text
     stripped=remove_block(text,TSTART,TEND)
-    if not had_markers:
-        stripped=adopt_orphan_auto_review(stripped)
-    return stripped
+    if had_markers:
+        a=text.index(TSTART); b=text.index(TEND)+len(TEND)
+        nl='\r\n' if '\r\n' in text else '\n'
+        head=re.sub(r'(?:\r?\n[ \t]*)+$','',text[:a])
+        if not head.strip(): head=''
+        tail=re.sub(r'^[ \t]*(?:\r?\n|$)','',text[b:],count=1)
+        tail=re.sub(r'^(?:[ \t]*\r?\n)+','',tail)
+        if not tail.strip(): tail=''
+        candidate=(head+nl+nl+tail if tail else head+nl) if head else tail
+        try:
+            if tomllib.loads(candidate)==tomllib.loads(stripped):
+                return candidate
+        except tomllib.TOMLDecodeError:
+            pass
+        return stripped
+    return adopt_orphan_auto_review(stripped)
+
+
+def requirements_in_sync(req_path, req_value):
+    try:
+        if req_path.exists():
+            return tomllib.loads(read_exact(req_path)).get('guardian_extra_policy')==req_value
+    except (OSError,tomllib.TOMLDecodeError):
+        pass
+    return False
 
 
 def atomic_write(path,text,expected,mode=None):
-    path.parent.mkdir(parents=True,exist_ok=True)
+    created_dirs=[]
+    if not path.parent.exists():
+        missing=[]
+        cur=path.parent
+        while not cur.exists():
+            missing.append(cur)
+            if cur.parent==cur: break
+            cur=cur.parent
+        for d in reversed(missing):
+            try:
+                d.mkdir()
+            except FileExistsError:
+                continue
+            created_dirs.append(d)
     if mode is not None and os.name!='nt':
-        try: os.chmod(path.parent,0o755)
-        except OSError: pass
+        for d in created_dirs:
+            try: os.chmod(d,0o755)
+            except OSError: pass
     fd,tmp=tempfile.mkstemp(prefix=path.name+'.policy-',dir=path.parent)
     try:
         with os.fdopen(fd,'w',encoding='utf-8',newline='') as f:
@@ -271,180 +312,178 @@ def main():
     if (args.guard_bin or args.updater_state or args.requirements_path) and args.home.resolve()==pathlib.Path.home().resolve():
         p.error('--guard-bin, --updater-state and --requirements-path are only for a fixture --home')
     home=args.home.resolve(); policy=home/'.agents/authorization-policy.md'; content=policy.read_text(encoding='utf-8'); digest=hashlib.sha256(content.encode()).hexdigest()
-    # Instruction files are chezmoi snapshots shared by every host, so they name
-    # the policy by a home-relative path; an absolute one drifts per host.
-    shared='~/.agents/authorization-policy.md'
-    pointer='Read '+shared+' before provider delegation or remote writes; apply it alongside project gates.'
-    statepath=home/'.agents/authorization-adapter-state.json'
+    if args.apply and not args.install_requirements and hasattr(os,'geteuid') and os.geteuid()==0:
+        try:
+            if home.stat().st_uid!=0:
+                p.error('refusing to write non-root home files as root; run without sudo for home adapters, or pass --install-requirements for managed requirements.toml only')
+        except OSError:
+            pass
     nobackup=set()  # Files holding credentials get no plaintext backup copy.
     filemodes={}
-    state=json.loads(statepath.read_text(encoding='utf-8')) if statepath.exists() else {}; nextstate={}; planned={}
+    planned={}
     def put(path,text,mode=None):
         path=path.resolve(); old=read_exact(path) if path.exists() else None
         if path in planned and planned[path][1]!=text: raise ValueError('conflicting symlink targets')
         if old!=text:
             planned[path]=(old,text)
             if mode is not None: filemodes[path]=mode
-    def instruction(path,body):
-        old=path.read_text(encoding='utf-8') if path.exists() else ''
-        put(path,managed(old,START,END,body))
-    guard=agent_guard_status(args.guard_bin,args.updater_state,fixture=home!=pathlib.Path.home().resolve())
-    mode='full-access' if guard['current'] else 'auto'
-    # OpenCode: installed is enough (see the comment on GUARDED_HARNESSES).
-    opencode_mode='full-access' if guard['installed'] is not None else 'auto'
+    # Codex 0.169+ ignores auto_review.extra_policy in user config.toml and reads
+    # top-level guardian_extra_policy from managed requirements.toml instead.
+    req_value=PREAMBLE+content
+    req_block='guardian_extra_policy = '+json.dumps(req_value,ensure_ascii=False)
+    staged_req=home/'.agents/codex-requirements.toml'
+    managed_req=args.requirements_path if args.requirements_path is not None else default_requirements_path()
+    def render_requirements(req_path):
+        old_req=read_exact(req_path) if req_path.exists() else ''
+        stripped_req=remove_block(old_req,TSTART,TEND)
+        if 'guardian_extra_policy' in tomllib.loads(stripped_req):
+            raise ValueError(str(req_path)+': reconcile unmanaged guardian_extra_policy first')
+        generated_req=managed_top_level_toml(old_req,TSTART,TEND,req_block)
+        parsed_req=tomllib.loads(generated_req)
+        if parsed_req.get('guardian_extra_policy')!=req_value:
+            raise ValueError(str(req_path)+': guardian_extra_policy must stay top-level in requirements.toml')
+        return generated_req
+    guard=None; mode=None; opencode_mode=None
     telepathica={'path':None,'before':None,'after':None}
-    for path in (home/'.telepathica/config.json',home/'.agent-mailbox/config.json'):
-        if not path.exists(): continue
-        old=read_exact(path)
-        try: d=json.loads(old)
-        except ValueError as e: raise ValueError(str(path)+': not valid JSON ('+e.__class__.__name__+')') from None
-        before=d.get('t3_runtime_modes') if isinstance(d,dict) else None
-        if not isinstance(d,dict) or not isinstance(before,(dict,type(None))):
-            raise ValueError(str(path)+': reconcile a non-object config or t3_runtime_modes first')
-        modes=d.setdefault('t3_runtime_modes',{})
-        before=dict(before) if before is not None else None
-        for harness in GUARDED_HARNESSES:
-            plugged={'opencode':lambda:(home/OPENCODE_GUARD_PLUGIN).exists(),
-                     'codex':lambda:codex_hooked(home),
-                     'antigravity':lambda:antigravity_hooked(home,guard)}.get(harness,lambda:True)()
-            modes[harness]=(opencode_mode if harness=='opencode' else mode) if plugged else 'auto'
-        generated=json.dumps(d,indent=2)
-        if '\r\n' in old: generated=generated.replace('\n','\r\n')
-        put(path,generated); nobackup.add(path.resolve())
-        telepathica={'path':str(path),'before':before,'after':dict(modes)}
-        break
-    codex_found=False
-    for name in ('.codex','.codex-work'):
-        root=home/name; path=root/'config.toml'
-        if not path.exists(): continue
-        codex_found=True
-        old=read_exact(path)
-        stripped=strip_toml_policy_block(old)
-        if 'auto_review' in tomllib.loads(stripped):
-            raise ValueError(str(path)+': reconcile unmanaged auto_review first')
-        if stripped!=old:
-            cleaned=re.sub(r'(\r?\n){3,}','\r\n\r\n' if '\r\n' in old else '\n\n',stripped)
-            cleaned=(cleaned.rstrip()+'\n') if cleaned.strip() else ''
-            if '\r\n' in old and cleaned: cleaned=cleaned.replace('\r\n','\n').replace('\n','\r\n')
-            tomllib.loads(cleaned)
-            put(path,cleaned)
-        instruction(root/'AGENTS.md',pointer)
     codex_requirements=None
-    if codex_found or args.install_requirements:
-        # Codex 0.169+ ignores auto_review.extra_policy in user config.toml and reads
-        # top-level guardian_extra_policy from managed requirements.toml instead.
-        req_value=PREAMBLE+content
-        req_block='guardian_extra_policy = '+json.dumps(req_value,ensure_ascii=False)
-        def render_requirements(req_path):
-            old_req=read_exact(req_path) if req_path.exists() else ''
-            stripped_req=remove_block(old_req,TSTART,TEND)
-            if 'guardian_extra_policy' in tomllib.loads(stripped_req):
-                raise ValueError(str(req_path)+': reconcile unmanaged guardian_extra_policy first')
-            generated_req=managed_top_level_toml(old_req,TSTART,TEND,req_block)
-            parsed_req=tomllib.loads(generated_req)
-            if parsed_req.get('guardian_extra_policy')!=req_value:
-                raise ValueError(str(req_path)+': guardian_extra_policy must stay top-level in requirements.toml')
-            return generated_req
-        staged_req=home/'.agents/codex-requirements.toml'
-        put(staged_req,render_requirements(staged_req),mode=0o644)
-        managed_req=args.requirements_path if args.requirements_path is not None else default_requirements_path()
-        managed_in_sync=False
-        try:
-            if managed_req.exists():
-                managed_in_sync=tomllib.loads(read_exact(managed_req)).get('guardian_extra_policy')==req_value
-        except (OSError,tomllib.TOMLDecodeError):
-            managed_in_sync=False
-        if args.install_requirements:
-            put(managed_req,render_requirements(managed_req),mode=0o644)
-            managed_in_sync=True
-        codex_requirements={'staged_path':str(staged_req),'managed_path':str(managed_req),'managed_in_sync':managed_in_sync}
-    def section(title):
-        if '## '+title+'\n\n' not in content: raise ValueError(str(policy)+': policy lacks section '+title+'; apply the matching policy first')
-        return content.split('## '+title+'\n\n',1)[1].split('\n## ',1)[0].strip()
-    # Claude's classifier reads allow entries as exceptions to its block rules;
-    # each grant that should lift a default block goes here.
-    allow='\n\n'.join(section(t) for t in ('Autonomous work','Authorized company GLM review',"Royal's GitHub repositories",'Telepathica commands','Chezmoi rollout','Launch modes'))
-    # One Claude home per host since 2026-10-13 (the Mac's ~/.claude-personal was
-    # merged into ~/.claude), so a stray recreated personal home is left alone.
-    for name in ('.claude',):
-        root=home/name
-        if not root.exists(): continue
-        path=root/'settings.json'; d=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}; auto=d.setdefault('autoMode',{})
-        saved=state.get(str(path.resolve()),{}); generated={}
-        for key,entry in [('environment','[shared-authorization-policy] '+content),('allow','[shared-authorization-policy] '+allow)]:
-            values=auto.get(key,['$defaults'])
-            if not isinstance(values,list) or any(not isinstance(v,str) for v in values): raise ValueError('autoMode string list expected')
-            if '$defaults' not in values: raise ValueError(str(path)+': reconcile custom '+key+' without $defaults first')
-            previous=saved.get(key)
-            if previous is not None: values=[v for v in values if v!=previous]
-            if key=='environment': values=[v for v in values if not any(r.match(v) for r in RETIRED_ENVIRONMENT)]
-            if any(v.startswith('[shared-authorization-policy]') and v!=entry for v in values): raise ValueError('untracked generated Claude entry')
-            if entry not in values: values.append(entry)
-            auto[key]=values; generated[key]=entry
-        nextstate[str(path.resolve())]=generated
-        put(path,json.dumps(d,indent=2,ensure_ascii=False)+'\n')
-        # Claude sessions no longer import the whole policy (Royal, 7 Nov 2026,
-        # move P0): the classifier keeps it in autoMode above. CLAUDE.md drops its
-        # block only when it imports ~/AGENTS.md and that file (as planned here)
-        # carries the pointer; otherwise the block holds the pointer itself.
-        claude_md=root/'CLAUDE.md'
-        old=claude_md.read_text(encoding='utf-8') if claude_md.exists() else ''
-        agreement=(home/'AGENTS.md').resolve()
-        agreed=planned[agreement][1] if agreement in planned else (read_exact(agreement) if agreement.exists() else '')
-        if '@~/AGENTS.md' in old and pointer in agreed:
-            put(claude_md,remove_block(old,START,END))
-        else:
-            instruction(claude_md,pointer)
-    oc=home/'.config/opencode'
-    if oc.exists():
-        boundary=home/'.agents/opencode-worker-boundary.md'
-        try:
-            boundary_text = boundary.read_text(encoding='utf-8')
-        except (OSError, UnicodeError):
-            p.error(f'{boundary} is missing or unreadable. Apply the dotfiles boundary file with chezmoi first.')
-        if not boundary_text.strip():
-            p.error(f'{boundary} is empty. Apply the dotfiles boundary file with chezmoi first.')
-        path=oc/'opencode.jsonc' if (oc/'opencode.jsonc').exists() else oc/'opencode.json'
-        old=path.read_text(encoding='utf-8') if path.exists() else '{}\n'; clean=remove_block(old,JSTART,JEND)
-        urls=('https://openrouter.ai/api/*','https://api.fireworks.ai/inference/*')
-        if path.suffix=='.jsonc':
-            basefile=oc/'opencode.json'
-            base=json.loads(basefile.read_text(encoding='utf-8')) if basefile.exists() else {}
-            if 'permission' in base or 'permissions' in base: raise ValueError('reconcile earlier JSON permission layer before generating JSONC permissions')
-            if re.search(r'"(?:instructions|permission|permissions)"\s*:',clean): raise ValueError(str(path)+': reconcile existing JSONC instructions/permission first')
-            pos=object_start(clean)
-            fragment=json.dumps({'instructions':[boundary.as_posix()],'permission':{'webfetch':dict.fromkeys(urls,'ask')}},indent=2)[1:-1].strip()
-            # Preserve exactly the whitespace outside our block.
-            insertion='\n'+JSTART+'\n'+fragment+',\n'+JEND+'\n'
-            put(path,clean[:pos+1]+insertion+clean[pos+1:])
-        else:
-            d=json.loads(old)
-            if not isinstance(d, dict):
-                raise ValueError(str(path) + ': JSON object expected')
-            raw = d.get('instructions', [])
-            if not isinstance(raw, list) or any(not isinstance(v, str) for v in raw):
-                raise ValueError(str(path) + ': instructions string list expected')
-            policy_target, boundary_target = policy.resolve(), boundary.resolve()
-            boundary_entry = boundary.as_posix()
-            existing = []
-            for entry in raw:
-                target = managed_opencode_instruction(entry, home, (boundary_target, policy_target))
-                if target == boundary_target:
-                    if boundary_entry not in existing:
-                        existing.append(boundary_entry)
-                elif target is None:
-                    existing.append(entry)
-            if boundary_entry not in existing:
-                existing.append(boundary_entry)
-            d['instructions'] = existing
-            perm=d.setdefault('permission',{}); web=perm.setdefault('webfetch',{})
-            if not isinstance(web,dict): raise ValueError('reconcile scalar webfetch permission first')
-            for url in urls: web.setdefault(url,'ask')  # Preserve existing deny/ask/allow.
+    if args.install_requirements:
+        # Elevated mode operates only on managed requirements.toml so sudo never
+        # writes user home files and an unelevated failure leaves home untouched.
+        put(managed_req,render_requirements(managed_req),mode=0o644)
+        codex_requirements={'staged_path':str(staged_req),'managed_path':str(managed_req),'managed_in_sync':False}
+    else:
+        # Instruction files are chezmoi snapshots shared by every host, so they name
+        # the policy by a home-relative path; an absolute one drifts per host.
+        shared='~/.agents/authorization-policy.md'
+        pointer='Read '+shared+' before provider delegation or remote writes; apply it alongside project gates.'
+        statepath=home/'.agents/authorization-adapter-state.json'
+        state=json.loads(statepath.read_text(encoding='utf-8')) if statepath.exists() else {}; nextstate={}
+        def instruction(path,body):
+            old=path.read_text(encoding='utf-8') if path.exists() else ''
+            put(path,managed(old,START,END,body))
+        guard=agent_guard_status(args.guard_bin,args.updater_state,fixture=home!=pathlib.Path.home().resolve())
+        mode='full-access' if guard['current'] else 'auto'
+        # OpenCode: installed is enough (see the comment on GUARDED_HARNESSES).
+        opencode_mode='full-access' if guard['installed'] is not None else 'auto'
+        for path in (home/'.telepathica/config.json',home/'.agent-mailbox/config.json'):
+            if not path.exists(): continue
+            old=read_exact(path)
+            try: d=json.loads(old)
+            except ValueError as e: raise ValueError(str(path)+': not valid JSON ('+e.__class__.__name__+')') from None
+            before=d.get('t3_runtime_modes') if isinstance(d,dict) else None
+            if not isinstance(d,dict) or not isinstance(before,(dict,type(None))):
+                raise ValueError(str(path)+': reconcile a non-object config or t3_runtime_modes first')
+            modes=d.setdefault('t3_runtime_modes',{})
+            before=dict(before) if before is not None else None
+            for harness in GUARDED_HARNESSES:
+                plugged={'opencode':lambda:(home/OPENCODE_GUARD_PLUGIN).exists(),
+                         'codex':lambda:codex_hooked(home),
+                         'antigravity':lambda:antigravity_hooked(home,guard)}.get(harness,lambda:True)()
+                modes[harness]=(opencode_mode if harness=='opencode' else mode) if plugged else 'auto'
+            generated=json.dumps(d,indent=2)
+            if '\r\n' in old: generated=generated.replace('\n','\r\n')
+            put(path,generated); nobackup.add(path.resolve())
+            telepathica={'path':str(path),'before':before,'after':dict(modes)}
+            break
+        codex_found=False
+        for name in ('.codex','.codex-work'):
+            root=home/name; path=root/'config.toml'
+            if not path.exists(): continue
+            codex_found=True
+            old=read_exact(path)
+            stripped=strip_toml_policy_block(old)
+            if 'auto_review' in tomllib.loads(stripped):
+                raise ValueError(str(path)+': reconcile unmanaged auto_review first')
+            if stripped!=old:
+                put(path,stripped)
+            instruction(root/'AGENTS.md',pointer)
+        if codex_found:
+            put(staged_req,render_requirements(staged_req),mode=0o644)
+            codex_requirements={'staged_path':str(staged_req),'managed_path':str(managed_req),'managed_in_sync':False}
+        def section(title):
+            if '## '+title+'\n\n' not in content: raise ValueError(str(policy)+': policy lacks section '+title+'; apply the matching policy first')
+            return content.split('## '+title+'\n\n',1)[1].split('\n## ',1)[0].strip()
+        # Claude's classifier reads allow entries as exceptions to its block rules;
+        # each grant that should lift a default block goes here.
+        allow='\n\n'.join(section(t) for t in ('Autonomous work','Authorized company GLM review',"Royal's GitHub repositories",'Telepathica commands','Chezmoi rollout','Launch modes'))
+        # One Claude home per host since 2026-10-13 (the Mac's ~/.claude-personal was
+        # merged into ~/.claude), so a stray recreated personal home is left alone.
+        for name in ('.claude',):
+            root=home/name
+            if not root.exists(): continue
+            path=root/'settings.json'; d=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}; auto=d.setdefault('autoMode',{})
+            saved=state.get(str(path.resolve()),{}); generated={}
+            for key,entry in [('environment','[shared-authorization-policy] '+content),('allow','[shared-authorization-policy] '+allow)]:
+                values=auto.get(key,['$defaults'])
+                if not isinstance(values,list) or any(not isinstance(v,str) for v in values): raise ValueError('autoMode string list expected')
+                if '$defaults' not in values: raise ValueError(str(path)+': reconcile custom '+key+' without $defaults first')
+                previous=saved.get(key)
+                if previous is not None: values=[v for v in values if v!=previous]
+                if key=='environment': values=[v for v in values if not any(r.match(v) for r in RETIRED_ENVIRONMENT)]
+                if any(v.startswith('[shared-authorization-policy]') and v!=entry for v in values): raise ValueError('untracked generated Claude entry')
+                if entry not in values: values.append(entry)
+                auto[key]=values; generated[key]=entry
+            nextstate[str(path.resolve())]=generated
             put(path,json.dumps(d,indent=2,ensure_ascii=False)+'\n')
-    put(statepath,json.dumps(nextstate,indent=2,ensure_ascii=False)+'\n')
-    print(json.dumps({'policy_sha256':digest,'apply':args.apply,'changed_paths':[str(x) for x in planned],
-                      'agent_guard':guard,'launch_mode':mode,'opencode_launch_mode':opencode_mode,'guarded_harnesses':list(GUARDED_HARNESSES),
-                      'telepathica':telepathica,'codex_requirements':codex_requirements}))
+            # Claude sessions no longer import the whole policy (Royal, 7 Nov 2026,
+            # move P0): the classifier keeps it in autoMode above. CLAUDE.md drops its
+            # block only when it imports ~/AGENTS.md and that file (as planned here)
+            # carries the pointer; otherwise the block holds the pointer itself.
+            claude_md=root/'CLAUDE.md'
+            old=claude_md.read_text(encoding='utf-8') if claude_md.exists() else ''
+            agreement=(home/'AGENTS.md').resolve()
+            agreed=planned[agreement][1] if agreement in planned else (read_exact(agreement) if agreement.exists() else '')
+            if '@~/AGENTS.md' in old and pointer in agreed:
+                put(claude_md,remove_block(old,START,END))
+            else:
+                instruction(claude_md,pointer)
+        oc=home/'.config/opencode'
+        if oc.exists():
+            boundary=home/'.agents/opencode-worker-boundary.md'
+            try:
+                boundary_text = boundary.read_text(encoding='utf-8')
+            except (OSError, UnicodeError):
+                p.error(f'{boundary} is missing or unreadable. Apply the dotfiles boundary file with chezmoi first.')
+            if not boundary_text.strip():
+                p.error(f'{boundary} is empty. Apply the dotfiles boundary file with chezmoi first.')
+            path=oc/'opencode.jsonc' if (oc/'opencode.jsonc').exists() else oc/'opencode.json'
+            old=path.read_text(encoding='utf-8') if path.exists() else '{}\n'; clean=remove_block(old,JSTART,JEND)
+            urls=('https://openrouter.ai/api/*','https://api.fireworks.ai/inference/*')
+            if path.suffix=='.jsonc':
+                basefile=oc/'opencode.json'
+                base=json.loads(basefile.read_text(encoding='utf-8')) if basefile.exists() else {}
+                if 'permission' in base or 'permissions' in base: raise ValueError('reconcile earlier JSON permission layer before generating JSONC permissions')
+                if re.search(r'"(?:instructions|permission|permissions)"\s*:',clean): raise ValueError(str(path)+': reconcile existing JSONC instructions/permission first')
+                pos=object_start(clean)
+                fragment=json.dumps({'instructions':[boundary.as_posix()],'permission':{'webfetch':dict.fromkeys(urls,'ask')}},indent=2)[1:-1].strip()
+                # Preserve exactly the whitespace outside our block.
+                insertion='\n'+JSTART+'\n'+fragment+',\n'+JEND+'\n'
+                put(path,clean[:pos+1]+insertion+clean[pos+1:])
+            else:
+                d=json.loads(old)
+                if not isinstance(d, dict):
+                    raise ValueError(str(path) + ': JSON object expected')
+                raw = d.get('instructions', [])
+                if not isinstance(raw, list) or any(not isinstance(v, str) for v in raw):
+                    raise ValueError(str(path) + ': instructions string list expected')
+                policy_target, boundary_target = policy.resolve(), boundary.resolve()
+                boundary_entry = boundary.as_posix()
+                existing = []
+                for entry in raw:
+                    target = managed_opencode_instruction(entry, home, (boundary_target, policy_target))
+                    if target == boundary_target:
+                        if boundary_entry not in existing:
+                            existing.append(boundary_entry)
+                    elif target is None:
+                        existing.append(entry)
+                if boundary_entry not in existing:
+                    existing.append(boundary_entry)
+                d['instructions'] = existing
+                perm=d.setdefault('permission',{}); web=perm.setdefault('webfetch',{})
+                if not isinstance(web,dict): raise ValueError('reconcile scalar webfetch permission first')
+                for url in urls: web.setdefault(url,'ask')  # Preserve existing deny/ask/allow.
+                put(path,json.dumps(d,indent=2,ensure_ascii=False)+'\n')
+        put(statepath,json.dumps(nextstate,indent=2,ensure_ascii=False)+'\n')
     if args.apply:
         # Reject concurrent edits before writing any file. Each replacement is atomic;
         # the multi-file update is not a transaction. Rerun to finish interrupted installs.
@@ -456,5 +495,10 @@ def main():
                 backup=path.with_name(path.name+'.before-shared-authorization')
                 if not backup.exists(): shutil.copy2(path,backup)
             atomic_write(path,new,old,mode=filemodes.get(path))
+    if codex_requirements is not None:
+        codex_requirements['managed_in_sync']=requirements_in_sync(managed_req,req_value)
+    print(json.dumps({'policy_sha256':digest,'apply':args.apply,'changed_paths':[str(x) for x in planned],
+                      'agent_guard':guard,'launch_mode':mode,'opencode_launch_mode':opencode_mode,'guarded_harnesses':list(GUARDED_HARNESSES),
+                      'telepathica':telepathica,'codex_requirements':codex_requirements}))
 
 if __name__=='__main__': main()
