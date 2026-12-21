@@ -5,6 +5,7 @@ import io
 import json
 import os
 import pathlib
+import stat
 import subprocess
 import sys
 import tempfile
@@ -491,22 +492,53 @@ class InstallerTests(unittest.TestCase):
         self.assertNotIn('authorization-policy', path.read_text())
         self.assertEqual(self.run_installer()['changed_paths'], [])
 
-    def test_codex_preamble_and_old_orphan_adoption(self):
+    def test_codex_strips_orphan_auto_review_and_stages_requirements(self):
         for name in ('.codex', '.codex-work'):
             with self.subTest(name=name):
                 self.write(name + '/config.toml', 'model = "fixture"\n\n[auto_review]\nextra_policy = ' + json.dumps("# Royal's shared authorization policy\nold") + '\n\n[other]\nvalue = 1\n')
-        self.run_installer('--apply')
+        managed = self.home / 'managed/requirements.toml'
+        summary = self.run_installer('--requirements-path', str(managed), '--apply')
         for name in ('.codex', '.codex-work'):
             data = tomllib.loads((self.home / name / 'config.toml').read_text())
-            self.assertEqual(data['auto_review']['extra_policy'], PREAMBLE + POLICY)
-            self.assertIn('## Launch modes', data['auto_review']['extra_policy'])
+            self.assertNotIn('auto_review', data)
             self.assertEqual(data['other'], {'value': 1})
             self.assertEqual(data['model'], 'fixture')
-        self.assertEqual(self.run_installer()['changed_paths'], [])
+        staged = tomllib.loads((self.home / '.agents/codex-requirements.toml').read_text())
+        self.assertEqual(staged['guardian_extra_policy'], PREAMBLE + POLICY)
+        self.assertIn('## Launch modes', staged['guardian_extra_policy'])
+        self.assertEqual(summary['codex_requirements'], {
+            'staged_path': str((self.home / '.agents/codex-requirements.toml').resolve()),
+            'managed_path': str(managed),
+            'managed_in_sync': False,
+        })
+        self.assertFalse(managed.exists())
+        self.assertEqual(self.run_installer('--requirements-path', str(managed))['changed_paths'], [])
+
+    def test_codex_install_requirements_merges_top_level_before_tables(self):
+        self.write('.codex/config.toml', 'model = "fixture"\n')
+        managed = self.write('managed/requirements.toml', '[auto_review]\nrequired_on_models = ["gpt-6.3-astra"]\n')
+        summary = self.run_installer('--requirements-path', str(managed), '--install-requirements', '--apply')
+        self.assertTrue(summary['codex_requirements']['managed_in_sync'])
+        data = tomllib.loads(managed.read_text())
+        self.assertEqual(data['guardian_extra_policy'], PREAMBLE + POLICY)
+        self.assertEqual(data['auto_review'], {'required_on_models': ['gpt-6.3-astra']})
+        second = self.run_installer('--requirements-path', str(managed), '--install-requirements')
+        self.assertEqual(second['changed_paths'], [])
+        self.assertTrue(second['codex_requirements']['managed_in_sync'])
+
+    def test_codex_unmanaged_guardian_extra_policy_is_refused(self):
+        self.write('.codex/config.toml', 'model = "fixture"\n')
+        managed = self.write('managed/requirements.toml', 'guardian_extra_policy = "foreign policy"\n')
+        result = subprocess.run([sys.executable, str(SCRIPT), '--home', str(self.home), '--guard-bin', str(self.guard),
+                                 '--updater-state', str(self.state), '--requirements-path', str(managed),
+                                 '--install-requirements', '--apply'], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('unmanaged guardian_extra_policy', result.stderr)
 
     def test_codex_dropped_only_the_end_marker(self):
         # Codex keeps the start comment above [auto_review] when it rewrites
-        # config.toml but drops the trailing end comment.
+        # config.toml but drops the trailing end comment; the migration still
+        # strips the dead block cleanly.
         old = 'extra_policy = ' + json.dumps("# Royal's shared authorization policy\nold")
         tails = {'.codex': '\n', '.codex-work': '\n\n[later]\nvalue = 2\n'}
         for name, tail in tails.items():
@@ -516,13 +548,15 @@ class InstallerTests(unittest.TestCase):
         for name, tail in tails.items():
             with self.subTest(name=name):
                 text = (self.home / name / 'config.toml').read_text()
-                self.assertEqual(text.count(installer.TSTART), 1)
-                self.assertEqual(text.count(installer.TEND), 1)
+                self.assertNotIn(installer.TSTART, text)
+                self.assertNotIn(installer.TEND, text)
                 data = tomllib.loads(text)
-                self.assertEqual(data['auto_review']['extra_policy'], PREAMBLE + POLICY)
+                self.assertNotIn('auto_review', data)
                 self.assertEqual(data['other'], {'value': 1})
                 if 'later' in tail:
                     self.assertEqual(data['later'], {'value': 2})
+        staged = tomllib.loads((self.home / '.agents/codex-requirements.toml').read_text())
+        self.assertEqual(staged['guardian_extra_policy'], PREAMBLE + POLICY)
         self.assertEqual(self.run_installer()['changed_paths'], [])
 
     def test_codex_dangling_start_marker_over_foreign_table_is_refused(self):
@@ -533,19 +567,187 @@ class InstallerTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('unmanaged auto_review', result.stderr)
 
+    def test_codex_strip_auto_review_preserves_multiline_strings_byte_for_byte(self):
+        dev = 'para1\n\n\n\npara2'
+        policy_line = 'extra_policy = ' + json.dumps("# Royal's shared authorization policy\nold")
+        cases = (
+            ('orphan', 'developer_instructions = """' + dev + '"""\n\n[auto_review]\n' + policy_line + '\n'),
+            ('marked-end', 'developer_instructions = """' + dev + '"""\n\n'
+             + installer.TSTART + '\n[auto_review]\n' + policy_line + '\n' + installer.TEND + '\n'),
+            ('marked-middle', 'developer_instructions = """' + dev + '"""\n\n\n'
+             + installer.TSTART + '\n[auto_review]\n' + policy_line + '\n' + installer.TEND + '\n\n\n[other]\nvalue = 1\n'),
+            ('dangling-start', 'developer_instructions = """' + dev + '"""\n\n'
+             + installer.TSTART + '\n[auto_review]\n' + policy_line + '\n'),
+            ('marked-crlf', ('developer_instructions = """' + dev + '"""\n\n'
+             + installer.TSTART + '\n[auto_review]\n' + policy_line + '\n' + installer.TEND + '\n\n[other]\nvalue = 1\n').replace('\n', '\r\n')),
+        )
+        managed = self.home / 'managed/requirements.toml'
+        for name, body in cases:
+            with self.subTest(case=name):
+                cfg = self.write('.codex/config.toml', body)
+                self.run_installer('--requirements-path', str(managed), '--apply')
+                text = cfg.read_bytes().decode('utf-8')
+                got = tomllib.loads(text)
+                self.assertNotIn('auto_review', got)
+                self.assertEqual(got.get('developer_instructions'), dev)
+                expected_literal = ('"""' + dev + '"""').replace('\n', '\r\n' if name == 'marked-crlf' else '\n')
+                self.assertIn(expected_literal, text)
+                if name == 'marked-crlf':
+                    self.assertNotIn('\r\r\n', text)
+                self.assertEqual(self.run_installer('--requirements-path', str(managed))['changed_paths'], [])
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX directory permission bits')
+    def test_atomic_write_preserves_existing_parent_dir_mode_and_chmods_new_dirs(self):
+        self.write('.codex/config.toml', 'model = "fixture"\n')
+        os.chmod(self.home / '.agents', 0o700)
+        existing_managed_dir = self.home / 'managed'
+        existing_managed_dir.mkdir()
+        os.chmod(existing_managed_dir, 0o700)
+        managed = existing_managed_dir / 'requirements.toml'
+
+        self.run_installer('--requirements-path', str(managed), '--apply')
+        self.assertEqual(stat.S_IMODE(os.stat(self.home / '.agents').st_mode), 0o700)
+
+        self.run_installer('--requirements-path', str(managed), '--install-requirements', '--apply')
+        self.assertEqual(stat.S_IMODE(os.stat(existing_managed_dir).st_mode), 0o700)
+
+        # Newly created missing parent dirs still get 0o755 even under a restrictive umask.
+        nested = existing_managed_dir / 'created/sub/requirements.toml'
+        old_umask = os.umask(0o077)
+        try:
+            installer.atomic_write(nested, 'guardian_extra_policy = "ok"\n', None, mode=0o644)
+        finally:
+            os.umask(old_umask)
+        self.assertEqual(stat.S_IMODE(os.stat(existing_managed_dir).st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(os.stat(existing_managed_dir / 'created').st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE(os.stat(existing_managed_dir / 'created/sub').st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE(os.stat(nested).st_mode), 0o644)
+
+    def test_install_requirements_preview_reports_managed_in_sync_false_until_applied(self):
+        self.write('.codex/config.toml', 'model = "fixture"\n')
+        managed = self.home / 'managed/requirements.toml'
+        missing_preview = self.run_installer('--requirements-path', str(managed), '--install-requirements')
+        self.assertFalse(managed.exists())
+        self.assertFalse(missing_preview['codex_requirements']['managed_in_sync'])
+        self.assertEqual(missing_preview['changed_paths'], [str(managed.resolve())])
+
+        self.write('managed/requirements.toml', installer.TSTART + '\nguardian_extra_policy = "stale"\n' + installer.TEND + '\n')
+        stale_preview = self.run_installer('--requirements-path', str(managed), '--install-requirements')
+        self.assertFalse(stale_preview['codex_requirements']['managed_in_sync'])
+        self.assertEqual(stale_preview['changed_paths'], [str(managed.resolve())])
+        self.assertIn('stale', managed.read_text())
+
+        applied = self.run_installer('--requirements-path', str(managed), '--install-requirements', '--apply')
+        self.assertTrue(applied['codex_requirements']['managed_in_sync'])
+        synced_preview = self.run_installer('--requirements-path', str(managed), '--install-requirements')
+        self.assertTrue(synced_preview['codex_requirements']['managed_in_sync'])
+        self.assertEqual(synced_preview['changed_paths'], [])
+
+    def test_install_requirements_touches_only_managed_file_and_preserves_unrelated_settings(self):
+        telepathica = self.config()
+        claude = self.write('.claude/settings.json', '{}')
+        codex_cfg = self.write('.codex/config.toml', 'model = "fixture"\n\n[auto_review]\nextra_policy = '
+                               + json.dumps("# Royal's shared authorization policy\nold") + '\n')
+        opencode = self.write('.config/opencode/opencode.json', json.dumps({'instructions': [self.policy.as_posix()]}))
+        orig_managed = ('# admin comment\nallowed_sandbox_modes = ["read-only"]\n\n[permissions.filesystem]\ndeny_read = ["/secret"]\n\n'
+                        '[[rules.prefix_rules]]\npattern = [{token="rm"}]\ndecision = "forbidden"\n')
+        managed = self.write('managed/requirements.toml', orig_managed)
+        before_home = {p: p.read_bytes() for p in (telepathica, claude, codex_cfg, opencode)}
+
+        summary = self.run_installer('--requirements-path', str(managed), '--install-requirements', '--apply')
+
+        self.assertEqual(summary['changed_paths'], [str(managed.resolve())])
+        self.assertTrue(summary['codex_requirements']['managed_in_sync'])
+        for p, expected in before_home.items():
+            self.assertEqual(p.read_bytes(), expected)
+        self.assertFalse((self.home / '.agents/codex-requirements.toml').exists())
+        self.assertFalse((self.home / '.agents/authorization-adapter-state.json').exists())
+        self.assertFalse((self.home / '.codex/AGENTS.md').exists())
+        self.assertEqual(list((self.home / '.codex').glob('*before-shared-authorization*')), [])
+        text = managed.read_text()
+        data = tomllib.loads(text)
+        before = tomllib.loads(orig_managed)
+        self.assertEqual(data.pop('guardian_extra_policy'), PREAMBLE + POLICY)
+        self.assertEqual(data, before)
+        self.assertIn('# admin comment', text)
+        self.assertTrue(text.endswith(orig_managed))
+
+    @unittest.skipIf(os.name == 'nt' or os.getuid() == 0, 'needs a non-root POSIX user')
+    def test_install_requirements_unelevated_failure_leaves_home_untouched(self):
+        telepathica = self.config()
+        claude = self.write('.claude/settings.json', '{}')
+        codex_cfg = self.write('.codex/config.toml', 'model = "fixture"\n\n[auto_review]\nextra_policy = '
+                               + json.dumps("# Royal's shared authorization policy\nold") + '\n')
+        readonly_dir = self.home / 'readonly-managed'
+        readonly_dir.mkdir()
+        os.chmod(readonly_dir, 0o500)
+        self.addCleanup(lambda: os.chmod(readonly_dir, 0o700))
+        managed = readonly_dir / 'requirements.toml'
+        before_home = {p: p.read_bytes() for p in (telepathica, claude, codex_cfg)}
+
+        result = subprocess.run([sys.executable, str(SCRIPT), '--home', str(self.home),
+                                 '--guard-bin', str(self.guard), '--updater-state', str(self.state),
+                                 '--requirements-path', str(managed), '--install-requirements', '--apply'],
+                                capture_output=True, text=True)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')
+        self.assertIn('PermissionError', result.stderr)
+        for p, expected in before_home.items():
+            self.assertEqual(p.read_bytes(), expected)
+        self.assertFalse((self.home / '.agents/codex-requirements.toml').exists())
+        self.assertFalse((self.home / '.agents/authorization-adapter-state.json').exists())
+
+    @unittest.skipIf(os.name == 'nt' or os.getuid() == 0, 'needs a non-root POSIX home')
+    def test_root_apply_without_install_requirements_refuses_non_root_home(self):
+        claude = self.write('.claude/settings.json', '{}')
+        managed = self.home / 'managed/requirements.toml'
+        home_args = [str(SCRIPT), '--home', str(self.home), '--guard-bin', str(self.guard),
+                     '--updater-state', str(self.state), '--requirements-path', str(managed), '--apply']
+        with mock.patch.object(os, 'geteuid', return_value=0), mock.patch.object(sys, 'argv', home_args), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit) as caught:
+                installer.main()
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn('refusing to write non-root home files as root', err.getvalue())
+        self.assertEqual(claude.read_text(), '{}')
+        self.assertFalse(managed.exists())
+
+        # Elevated --install-requirements still succeeds and writes only managed requirements.toml.
+        req_args = [*home_args, '--install-requirements']
+        with mock.patch.object(os, 'geteuid', return_value=0), mock.patch.object(sys, 'argv', req_args), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            installer.main()
+        summary = json.loads(out.getvalue())
+        self.assertTrue(summary['codex_requirements']['managed_in_sync'])
+        self.assertEqual(summary['changed_paths'], [str(managed.resolve())])
+        self.assertEqual(claude.read_text(), '{}')
+        self.assertEqual(tomllib.loads(managed.read_text())['guardian_extra_policy'], PREAMBLE + POLICY)
+
     def test_requested_chezmoi_rollout_reaches_all_adapters_with_limits(self):
         self.write('.claude/settings.json', '{}')
         for name in ('.codex', '.codex-work'):
             self.write(name + '/config.toml', 'model = "fixture"\n')
-        preview = self.run_installer()
+        managed = self.home / 'managed/requirements.toml'
+        home_preview = self.run_installer('--requirements-path', str(managed))
         self.assertEqual((self.home / '.claude/settings.json').read_text(), '{}')
-        self.assertTrue(preview['changed_paths'])
-        self.run_installer('--apply')
+        self.assertTrue(home_preview['changed_paths'])
+        self.assertFalse(home_preview['codex_requirements']['managed_in_sync'])
+        home_apply = self.run_installer('--requirements-path', str(managed), '--apply')
+        self.assertFalse(managed.exists())
+        self.assertFalse(home_apply['codex_requirements']['managed_in_sync'])
+        req_preview = self.run_installer('--requirements-path', str(managed), '--install-requirements')
+        self.assertFalse(req_preview['codex_requirements']['managed_in_sync'])
+        self.assertEqual(req_preview['changed_paths'], [str(managed.resolve())])
+        req_apply = self.run_installer('--requirements-path', str(managed), '--install-requirements', '--apply')
+        self.assertTrue(req_apply['codex_requirements']['managed_in_sync'])
         auto = json.loads((self.home / '.claude/settings.json').read_bytes())['autoMode']
-        policies = [auto['allow'][-1], auto['environment'][-1]]
-        for name in ('.codex', '.codex-work'):
-            policies.append(tomllib.loads((self.home / name / 'config.toml').read_text())
-                            ['auto_review']['extra_policy'])
+        policies = [
+            auto['allow'][-1],
+            auto['environment'][-1],
+            tomllib.loads((self.home / '.agents/codex-requirements.toml').read_text())['guardian_extra_policy'],
+            tomllib.loads(managed.read_text())['guardian_extra_policy'],
+        ]
         for policy in policies:
             with self.subTest(adapter=policies.index(policy)):
                 self.assertIn('When the task asks for a rollout, `chezmoi apply` and `chezmoi verify`', policy)
@@ -557,7 +759,9 @@ class InstallerTests(unittest.TestCase):
                              if line.startswith('Policy revision: '))
         revision = revision_line.split('. ', 1)[0] + '.'
         self.assertIn(revision, auto['environment'][-1])
-        self.assertEqual(self.run_installer()['changed_paths'], [])
+        self.assertEqual(self.run_installer('--requirements-path', str(managed))['changed_paths'], [])
+        self.assertTrue(self.run_installer('--requirements-path', str(managed))['codex_requirements']['managed_in_sync'])
+        self.assertEqual(self.run_installer('--requirements-path', str(managed), '--install-requirements')['changed_paths'], [])
 
 
 class GuardStatusTests(unittest.TestCase):

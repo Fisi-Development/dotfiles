@@ -24,16 +24,34 @@ being silently changed. Existing OpenCode JSON permission entries retain their
 effect; a JSONC layer above existing JSON permissions stops for reconciliation.
 Malformed marker blocks stop before any write, with one exception: Codex
 rewrites `config.toml` and may drop the end marker or both markers, and the
-installer adopts an `[auto_review]` table that holds only the shared policy
-text. File replacement preserves links
+installer strips an orphan `[auto_review]` table that holds only the shared
+policy text. File replacement preserves links
 and is atomic per file, with concurrent-edit checks before application and before each replacement.
 Coordinate a single config writer: filesystem replacement is not a compare-and-
 swap against an uncooperative editor in the final check/replace interval. The
 multi-file update is not transactional; rerun after an interrupted application.
 
-The installer embeds the same Markdown in Codex's additive
-`auto_review.extra_policy` after a fixed authorization preamble, and Claude's
-top-level `autoMode.environment` with `$defaults`. Claude's `allow` entry is
+The installer embeds the same Markdown in Codex's top-level
+`guardian_extra_policy` in managed `requirements.toml` (`/etc/codex/requirements.toml`
+on Linux and macOS, `%ProgramData%\OpenAI\Codex\requirements.toml` on Windows)
+after a fixed authorization preamble, and removes the deprecated
+`[auto_review].extra_policy` block that Codex 0.169+ ignores in user
+`config.toml`. Because managed `requirements.toml` requires elevated writes,
+rollout runs in two separate steps:
+1. Unelevated `python3 ~/.agents/install-authorization-policy.py` (preview) and
+   `--apply` updates home adapters, stages `~/.agents/codex-requirements.toml`,
+   and reports `codex_requirements.managed_in_sync`. Running unelevated `--apply`
+   as root against a non-root home is refused.
+2. Elevated `--install-requirements` operates only on managed `requirements.toml`
+   (merging around any existing managed settings) and never writes user home
+   files, so `sudo` never creates root-owned files in `$HOME` and an unelevated
+   failure leaves home files untouched:
+   `sudo python3 ~/.agents/install-authorization-policy.py --home "$HOME" --install-requirements`
+   to preview and `--apply --install-requirements` to write (on Windows, run
+   `python "$HOME\.agents\install-authorization-policy.py" --apply --install-requirements`
+   from an elevated shell).
+For Claude, the installer embeds the policy in top-level `autoMode.environment`
+with `$defaults`. Claude's `allow` entry is
 extracted from the authorized-review, "Royal's GitHub repositories",
 "Telepathica commands", "Chezmoi rollout" and "Launch modes" sections, since
 `allow` entries are the classifier's exceptions to its soft blocks (External System Writes,
@@ -60,7 +78,7 @@ reviewer, so a stale or missing updater record turned GLM review children into
 hand-approval sessions (Royal, 3 Nov 2026). The preview prints that mode as
 `opencode_launch_mode` beside `launch_mode`. From the config it prints only
 that map and keeps no backup copy of that file, which holds the hub
-token. `--guard-bin` and `--updater-state` are refused for the real home. An astropath from
+token. `--guard-bin`, `--updater-state` and `--requirements-path` are refused for the real home. An astropath from
 Telepathica agent-mailbox#146 on re-reads the map each scan; an older one
 needs a restart.
 
