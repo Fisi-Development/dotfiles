@@ -3,7 +3,7 @@
 Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
 moves explanation there and never removes a rule; only Royal removes a rule.
 
-Policy revision: 2026-12-19. Apply alongside harness safety policy and the current
+Policy revision: 2026-12-21. Apply alongside harness safety policy and the current
 project's action gates. Evaluate the requested action, payload, destination,
 executor, account, and project separately. Credentials or a configured provider
 alone grant no permission. Task authorization does not change runtime access.
@@ -141,43 +141,51 @@ gateway reviewer instead of substituting Opus covers company work only.
 
 ## Project action gates
 
-Authorization remains scoped to its project and task. In infinituspay-meta's
-authorized demo lanes, own-branch pushes, Linear comments, opening/updating own
-MRs, and full review loops are authorized. Own ip-be, ip-fe and apcx-pods MRs
-may self-approve and merge once the review loop is clean and every other
-required approval is met (apcx-pods: Mark may narrow it). A merge grant never
-covers content: an MR stating a decision Royal reserved as decided (a fee
-number, the FX freeze choice, the load or the work split among people) needs
-his words first. Skill mirrors (infinituspay1/apcx-agent-workspace): when a
-skills change is authorized in the surrounding task context (such as a Harbor
-skills merge or rollout), pushing a `maiken/` sync branch, opening the
-`sync(royalaid/skills):` MR, self-approving where eligible, and merging once
-`scripts/sync-from-private.sh --check` (against the published `royalaid/skills`
-mirror revision covered by the task, with no `SKILLS_SRC` override), pre-push
-audits, `mr_waits.py` (no other approver owed and no hold), and Foundry review
-pass need no separate ask, provided the current MR head's entire diff is the
-expected sync from that published mirror revision under `royalaid/skills/`.
-Unrelated edits under `royalaid/skills/` (including company-local files) or
-edits outside `royalaid/skills/` (such as `scripts/` or others' directories)
-keep normal gates. Other company repos and others' branches and MRs keep their
-gates. "All Members" is Royal's own approval;
-`mr_waits.py` must show no other owed and no hold. An ip-gitops merge that only
-pins Royal's own merged work to dev is authorized when the claim the work was
-for is filmed on the live dev site straight after, and the pin is reverted if
-that film fails. Every other ip-gitops merge, dev data writes, and dev secret
-writes require separate go requests; retrying a failed default-branch pipeline
-or job, twice per failure at most, does not. This policy grants no production
-actions or unrelated company deployment or outward communication.
-Shared Vercel Board (broad Board write gate): agents may
-read, post, reply, react, and label on https://workspace.dev.apptechcorp.com/board
-(via `board` or `board-agent exec`) without per-message approval for agent-owned
-delivery, handoffs, commentary, Shelf/proof drops, status updates, and cross-pod
-coordination, using an agent display profile (`<agent> via maiken`). Excludes
-credentials, secret values, real PII, production data, and access-granting share
-links, and never substitutes for company repo, deployment, or Slack gates.
-Personal-tooling shipping uses its existing bounded authorization; company
-workspace publication keeps its own gates. Preserve agent-guard hooks and
-existing hard deny/ask controls.
+Grants are task- and project-specific. In infinituspay-meta's authorized
+demo lanes, agents may push own branches, comment on Linear, open and update
+own MRs and run full review loops. Merge grants never cover content. Get
+Royal's words before stating a reserved decision as settled (fee number, FX
+freeze, load or work split among people).
+
+- Own ip-be, ip-fe and apcx-pods MRs may self-approve and merge after a clean
+  review loop and all other required approvals. Mark may narrow apcx-pods.
+- Own `infinituspay1/ip-iac` and `infinituspay1/mayfly` MRs from `maiken/`
+  branches into `main` may merge without a separate go only if at least one
+  human colleague (never Royal or a bot) approved the exact head in GitLab,
+  CI is green, Foundry review is clean and no unresolved blocking discussions
+  or hold labels remain.
+- For skills syncs the task authorizes, agents may push a `maiken/` sync branch
+  to `infinituspay1/apcx-agent-workspace`, open the `sync(royalaid/skills):`
+  MR, self-approve where eligible and merge without a separate ask. The
+  entire current head diff must match the expected sync under
+  `royalaid/skills/` from the task's published `royalaid/skills` mirror
+  revision. Unrelated or outside edits keep normal gates. Merge only after
+  `scripts/sync-from-private.sh --check` against that revision without a
+  `SKILLS_SRC` override, pre-push audits, `mr_waits.py` and Foundry review pass.
+- In ip-gitops, agents may merge a pin of only Royal's own merged work to
+  dev without a go if they film the claim on live dev immediately after and
+  revert the pin if the film fails. Other ip-gitops merges, dev data writes and
+  dev secret writes need separate go requests. Failed default-branch jobs
+  or pipelines may be retried twice per failure without one.
+
+Other company repos and others' branches and MRs keep their gates.
+"All Members" is Royal's own approval. `mr_waits.py` must show no other owed
+and no hold. Outside ip-gitops, GitLab review thread resolutions
+(`resolve_discussion`, `hub__resolve_discussions`) need no phone prompt.
+For multiple MRs needing Royal's go, agents may batch approvals or merges
+in one device-signed request via `hub__mr_batch` or
+`review_queue.py approve-batch`.
+This policy grants no production actions or unrelated company deployment or
+outward communication.
+
+On https://workspace.dev.apptechcorp.com/board (Shared Vercel Board), agents
+using `board` or `board-agent exec` as `<agent> via maiken` may read, post,
+reply, react and label without per-message approval for agent-owned delivery,
+handoffs, commentary, Shelf/proof drops, status and cross-pod coordination.
+Exclude credentials, secrets, real PII, production data and access-granting
+share links. Keep company repo, deployment, Slack and workspace publication
+gates, personal-tool shipping limits, agent-guard hooks and hard deny/ask
+controls.
 
 Teammates' work in infinituspay-meta (Pods 3 and 4). Royal's agents may take
 over, reassign, re-scope, split, merge as duplicates, reopen and close Linear
@@ -194,23 +202,16 @@ keeps the normal path.
 
 ## Royal's GitHub repositories
 
-Royal's own GitHub repositories live under the user account github.com/royalaid
-and the organization github.com/Fisi-Development. Repositories that moved from
-royalaid to Fisi-Development are still Royal's own. A grant, standing
-authorization or Rollout step that names a royalaid repository, or Royal's own
-repositories in general, covers the same repository under Fisi-Development;
-moving a repository between the two owners changes nothing.
+This grant covers repos under github.com/royalaid and those moved from there to
+github.com/Fisi-Development. All grants, standing authorizations and Rollout
+steps for Royal's repos or a named royalaid repo follow it between owners.
+Other Fisi-Development repos are excluded. Company gates stand.
 
-When the task calls for it, in these repositories: push commits without force
-to the agent's own branches, and to the default branch where the repository's
-agent instructions allow direct integration; open and update pull requests;
-merge them with the method the repository's AGENTS.md Rollout names; and
-delete the merged branch.
-
-Limits. This does not cover a force push to a default branch, deleting,
-transferring or renaming a repository, changing its visibility, settings or
-branch protection, or Fisi-Development repositories that did not come from
-royalaid. Company repositories keep their own gates.
+As the task requires, push without force to the agent's branches and, where repo
+instructions allow direct integration, the default branch. Open and update
+PRs, merge by the repo's AGENTS.md Rollout method and delete the merged branch.
+This excludes default-branch force pushes, repo deletion, transfer, rename
+and changes to visibility, settings or branch protection.
 
 ## Chezmoi rollout
 
