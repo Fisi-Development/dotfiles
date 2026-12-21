@@ -15,12 +15,13 @@ schema = 2
 mode = "advisor"                     # architect = the premium model is the parent; advisor = another parent (Neon) orchestrates and consults the premium model (Opus). Was "architect" until 2026-12-19 (proposed, unconfirmed by Royal); catalog.py only validates and prints it
 orchestrator = "gemini/neon"         # the main agent; reads intent, designs, reviews, integrates in delegate/architect mode (Royal, 2026-12-08 & 2026-12-16: threads start/switch to Neon on antigravity); no measurement recorded
 captain = "claude/opus@medium"      # bosun captains, Auspex/Lookout overseers: coordinators, not orchestrators (Royal, 2026-11-10: captains stay on Opus medium when orchestrator moved to Fable); measured: meta/backlog/2026-11-07-coordinator-role-off-opus.md (7 Nov replay, Sol medium closed 1 of 5 against Opus 5 of 5; the live split did not repeat it)
-executor = ["gpt/astra@low", "gpt/astra@medium"]  # closed contracts; Neon delegates implementation to Astra Low or Astra Medium (Royal, 2026-12-16), raising effort one level per miss, to xhigh; no measurement recorded
+executor = ["gpt/astra@low", "gpt/astra@medium"]  # Closed contracts. T3 balances and recovers across Codex (Astra) and Antigravity (Neon). CLIProxyAPI selects accounts. The paired trial tested medium effort on three tasks (meta/research/2026-12-20-delegation-under-subscription-limits.md).
 light = "deepseek/ultrafast"         # recon and one-shot mechanical edits (Royal, 2026-12-18: DeepSeek 1214 Ultra-fast beats Terra here); the ladder falls back to gpt/terra for --needs mcp:linear or an exhausted gateway; no measurement recorded for 1214 (the older build scored 25.5 of 40 against Terra's 38.5: meta/research/2026-11-10-scout-bench-opencode.md)
 # light = "claude/haiku@medium"      # UNCONFIRMED option (2026-10-08): bills the Claude subscription
 scout = "deepseek/ultrafast"         # read-only scouting via company LiteLLM (Royal, 2026-12-17; Fireworks Ultra-fast Preview); no measurement recorded for 1214 (same bench as light)
 reviewer = "deepseek/ultrafast"      # company LiteLLM review default (Royal, 2026-12-18: DeepSeek 1214 beats GLM Flash); glm/flash stays granted; parent reviews deliverables too; no measurement recorded
 premium = "claude/opus"              # judges, never types: cross-family review of GPT-authored work (2026-11-07, token-spend routing), so Claude keeps review when orchestrator moves to GPT; spend study: meta/research-retired/2026-11-07-token-root-cause--README.md (it measures spend, not the quality of the Opus review)
+performance = "gemini/neon@high"     # Advisory performance review on owned projects (Royal, 2026-12-20).
 security = "gemini/neon"             # cross-family security reviewer (Royal, 2026-12-07); pinned on antigravity; no measurement recorded
 security_fallback = "claude/opus@high"  # security pass when the author is in security's own family, as pr-ship already does with premium@high (2026-12-19, proposed, unconfirmed by Royal; bosun delegation-skills/no-security-review-route-for-gemini-authored-changes); no measurement recorded
 
@@ -39,6 +40,7 @@ security_fallback = "claude/opus@high"  # security pass when the author is in se
 [ladder]
 order = "subscription-first"
 min_headroom_percent = 5
+balance_executor = { codex_hub_personal = 2, antigravity = 1 } # T3 report counts check completeness. See layered-routing.md.
 roles = ["executor", "light", "scout"]
 exclude = ["firerouter/router"]        # Royal, 2026-12-19: DeepSeek replaces FireRouter; FireRouter runs only when named (--mix)
 
