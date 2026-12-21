@@ -150,33 +150,31 @@ freeze, load or work split among people).
 - Own ip-be, ip-fe and apcx-pods MRs may self-approve and merge after a clean
   review loop and all other required approvals. Mark may narrow apcx-pods.
 - Own `infinituspay1/ip-iac` and `infinituspay1/mayfly` MRs from `maiken/`
-  branches into `main` may merge without a separate go only if at least one
-  human colleague (never Royal or a bot) approved the exact head in GitLab,
-  CI is green, Foundry review is clean and no unresolved blocking discussions
-  or hold labels remain.
+  into `main` may merge without a go only if a human colleague (never Royal or
+  a bot) approved the exact head in GitLab, CI is green, Foundry is clean, no
+  hold labels remain, and any thread with a colleague note was resolved by
+  another human. Only the merge is granted; manual, apply and prod jobs stay
+  excluded.
 - For skills syncs the task authorizes, agents may push a `maiken/` sync branch
   to `infinituspay1/apcx-agent-workspace`, open the `sync(royalaid/skills):`
   MR, self-approve where eligible and merge without a separate ask. The
   entire current head diff must match the expected sync under
-  `royalaid/skills/` from the task's published `royalaid/skills` mirror
-  revision. Unrelated or outside edits keep normal gates. Merge only after
+  `royalaid/skills/` from that published `royalaid/skills` mirror revision. Unrelated or outside edits keep normal gates. Merge only after
   `scripts/sync-from-private.sh --check` against that revision without a
   `SKILLS_SRC` override, pre-push audits, `mr_waits.py` and Foundry review pass.
 - In ip-gitops, agents may merge a pin of only Royal's own merged work to
   dev without a go if they film the claim on live dev immediately after and
-  revert the pin if the film fails. Other ip-gitops merges, dev data writes and
-  dev secret writes need separate go requests. Failed default-branch jobs
-  or pipelines may be retried twice per failure without one.
+  revert the pin if the film fails; other ip-gitops merges need separate go
+  requests.
 
-Other company repos and others' branches and MRs keep their gates.
-"All Members" is Royal's own approval. `mr_waits.py` must show no other owed
-and no hold. Outside ip-gitops, GitLab review thread resolutions
-(`resolve_discussion`, `hub__resolve_discussions`) need no phone prompt.
-For multiple MRs needing Royal's go, agents may batch approvals or merges
-in one device-signed request via `hub__mr_batch` or
-`review_queue.py approve-batch`.
-This policy grants no production actions or unrelated company deployment or
-outward communication.
+Dev data writes, dev secret writes, other company repos, and others' branches
+and MRs keep their gates. Failed default-branch jobs or pipelines may be
+retried twice per failure without a go. "All Members" is Royal's own approval;
+`mr_waits.py` must show no other owed and no hold. Outside ip-gitops, resolving
+addressed threads on Royal's own MRs needs no phone prompt (without waiving
+colleague-thread resolution on merge); multiple MRs needing Royal's go may
+batch in one device-signed request (notes). This policy grants no production
+actions or unrelated company deployment or outward communication.
 
 On https://workspace.dev.apptechcorp.com/board (Shared Vercel Board), agents
 using `board` or `board-agent exec` as `<agent> via maiken` may read, post,
@@ -207,7 +205,7 @@ github.com/Fisi-Development. All grants, standing authorizations and Rollout
 steps for Royal's repos or a named royalaid repo follow it between owners.
 Other Fisi-Development repos are excluded. Company gates stand.
 
-As the task requires, push without force to the agent's branches and, where repo
+As the task requires, push without force to the agent's own branches and, where repo
 instructions allow direct integration, the default branch. Open and update
 PRs, merge by the repo's AGENTS.md Rollout method and delete the merged branch.
 This excludes default-branch force pushes, repo deletion, transfer, rename
