@@ -99,6 +99,13 @@ they were restored; the fifth, a citation, is under "Project action gates".
 - The default-branch retry grant: Royal, 17 Nov 2026, "one or two shots on goal
   is fine as a standing policy". The full rule, with its two-retry cap and
   red-release limit, is in infinituspay-meta `AGENTS.md`, "Outward actions".
+- Colleague-approved `ip-iac` and `mayfly` auto-merge, non-`ip-gitops` thread
+  resolution (`resolve_discussion`, plus `hub__resolve_discussions` once
+  deployed in Harbor `mcp-gateway`), and single-signature MR batching
+  (`review_queue.py approve-batch`, plus `hub__mr_batch` once deployed in
+  Harbor `mcp-gateway`): Royal in T3 thread `954f3771-b4d1-452e-89f1-23c47c7b234d`
+  on `DESKTOP-O91444G`, 2026-12-20 01:02-01:06 PST ("perfect") and 2026-12-21
+  08:29 PST / 12:36 PST ("lets do it"), recorded in Harbor `docs/authorizations.md`.
 
 ## Royal's GitHub repositories
 
