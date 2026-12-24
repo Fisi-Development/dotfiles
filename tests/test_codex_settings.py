@@ -3,7 +3,10 @@
 from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import tomllib
 import unittest
@@ -216,6 +219,37 @@ class CodexSettingsTests(unittest.TestCase):
         lines = [line.strip() for line in hook.splitlines()]
         call = next(i for i, line in enumerate(lines) if 'codex_settings.py' in line and line.startswith('python'))
         self.assertEqual(lines[call + 1:call + 3][-1], 'exit $LASTEXITCODE')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell hook')
+    def test_chezmoi_apply_propagates_quoted_table_refusal(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source = root / 'source'
+        source.mkdir()
+        patcher = source / 'dot_agents/bin/codex_settings.py'
+        patcher.parent.mkdir(parents=True)
+        shutil.copyfile(SCRIPT, patcher)
+        hook = SCRIPT.parents[2] / 'run_after_codex-settings.ps1.tmpl'
+        shutil.copyfile(hook, source / hook.name)
+        config = root / 'chezmoi.toml'
+        config.write_text('[interpreters.ps1]\ncommand = "powershell.exe"\n'
+                          'args = ["-NoProfile", "-NonInteractive", "-File"]\n')
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        command = ['chezmoi', '--source', source, '--destination', self.home,
+                   '--config', config, '--persistent-state', root / 'state.db',
+                   '--cache', root / 'cache']
+        original = b'["desktop"]\nexternal-agent-import-sync-enabled = true\n'
+        self.config.write_bytes(original)
+
+        home = subprocess.run([*command, 'execute-template', '{{ .chezmoi.homeDir }}'],
+                              cwd=root, env=env, capture_output=True, text=True,
+                              check=True, timeout=30)
+        self.assertEqual(Path(home.stdout.strip()), self.home)
+        result = subprocess.run([*command, 'apply'], cwd=root, env=env,
+                                capture_output=True, text=True, timeout=30)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('with a line edit; left alone', result.stderr)
+        self.assertEqual(self.config.read_bytes(), original)
 
     def test_seed_keeps_the_import_off(self):
         seed = tomllib.loads(SEED.read_text(encoding='utf-8'))
