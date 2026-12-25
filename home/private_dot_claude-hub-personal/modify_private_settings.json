@@ -34,6 +34,9 @@
 {{- else -}}
 {{-   $settings := fromJson .chezmoi.stdin -}}
 {{-   $_ := set $settings "autoCompactWindow" 500000 -}}
+{{-   if and (eq .chezmoi.os "linux") (lt (int (get $settings "cleanupPeriodDays")) 186) -}}
+{{-     $_ := set $settings "cleanupPeriodDays" 186 -}}
+{{-   end -}}
 {{- /*
   Added 2026-11-25 (skills overhaul): the skill listing ceiling and the
   claude.ai synced skills hidden from the model. The reasons are in

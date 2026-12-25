@@ -4,6 +4,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -94,6 +95,20 @@ def steer_group(doc, event):
 
 @unittest.skipUnless(CHEZMOI, 'chezmoi unavailable')
 class AgentHookTemplatesTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux profiles')
+    def test_claude_retains_six_months_in_both_linux_profiles(self):
+        for rel in CLAUDE:
+            for previous, expected in ((None, 186), (30, 186), (186, 186), (9999, 9999)):
+                with self.subTest(template=rel, previous=previous):
+                    settings = {'env': {'PROFILE_MARKER': 'preserve'}}
+                    if previous is not None:
+                        settings['cleanupPeriodDays'] = previous
+                    rendered = render(rel, json.dumps(settings))
+                    result = json.loads(rendered)
+                    self.assertEqual(result.get('cleanupPeriodDays'), expected)
+                    self.assertEqual(result['env']['PROFILE_MARKER'], 'preserve')
+                    self.assertEqual(render(rel, rendered), rendered)
+
     def test_claude_matcher_is_frozen(self):
         for rel in CLAUDE:
             with self.subTest(template=rel):

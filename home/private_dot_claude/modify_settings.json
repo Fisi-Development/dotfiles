@@ -538,6 +538,9 @@
   home/private_dot_claude-hub-personal/modify_private_settings.json.
 */ -}}
 {{- $_ := set $settings "autoCompactWindow" 500000 -}}
+{{- if and (eq .chezmoi.os "linux") (lt (int (get $settings "cleanupPeriodDays")) 186) -}}
+{{-   $_ := set $settings "cleanupPeriodDays" 186 -}}
+{{- end -}}
 {{- /*
   Added 2026-11-25 (skills overhaul, decision C2): Claude Code shortens skill
   descriptions, least-invoked first, once the listing passes its share of the
