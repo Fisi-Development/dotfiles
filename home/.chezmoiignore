@@ -84,6 +84,9 @@ install-fish-plugins.sh
 .gemini
 .gemini/**
 {{ end }}
+{{ if or (ne .chezmoi.os "darwin") (not (stat (joinPath .chezmoi.homeDir ".gemini" "settings.json"))) }}
+.gemini/settings.json
+{{ end }}
 
 # DigitalOcean MCP wrapper: one per OS family.
 {{ if eq .chezmoi.os "windows" }}

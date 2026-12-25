@@ -1,0 +1,12 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- if trim .chezmoi.stdin -}}
+{{-   $settings := mustFromJson .chezmoi.stdin -}}
+{{-   $general := dig "general" (dict) $settings -}}
+{{-   if hasKey $general "sessionRetention" -}}
+{{-     .chezmoi.stdin -}}
+{{-   else -}}
+{{-     $_ := set $general "sessionRetention" (dict "maxAge" "186d") -}}
+{{-     $_ := set $settings "general" $general -}}
+{{-     $settings | mustToPrettyJson }}
+{{ end -}}
+{{- end -}}
