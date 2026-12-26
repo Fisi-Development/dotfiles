@@ -108,7 +108,7 @@ def mac(home, binary, install, changed):
             command('launchctl', 'bootstrap', domain, str(path))
         elif changed:
             command('launchctl', 'kickstart', '-k', service)
-    deadline = time.monotonic() + (8 if install else 0)
+    deadline = time.monotonic() + ((30 if changed else 8) if install else 0)
     while True:
         info = command('launchctl', 'print', service)
         if path.is_file() and f'path = {path}' in info and f'program = {binary}' in info and 'state = running' in info:
@@ -196,10 +196,9 @@ def manage(home, source, digest):
             require(actual == digest or (receipt.exists() and actual == receipt.read_text().strip()),
                     'Refusing to replace an unmanaged executable')
         changed = atomic(binary, data, 0o700)
+        atomic(receipt, (digest + '\n').encode(), 0o600)
     backend = {'linux': linux, 'darwin': mac, 'win32': windows}[sys.platform]
     backend(home, binary, install, changed)
-    if install:
-        atomic(receipt, (digest + '\n').encode(), 0o600)
     deadline = time.monotonic() + (10 if install else 0)
     while True:
         try:

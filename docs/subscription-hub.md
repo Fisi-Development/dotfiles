@@ -26,7 +26,7 @@ python3 ~/.agents/bin/subscription-hub-profiles.py --route auto
 python3 ~/.agents/bin/subscription-hub-profiles.py --route auto
 ```
 
-The installer registers a systemd user service, a macOS LaunchAgent or a Windows logon task. The second profile run should report zero updates. Reopen clients after active requests finish. Confirm one live reply per model family. The health checks verify the listener and authentication requirement. They cannot detect a provider login that has expired.
+The installer registers a systemd user service, a macOS LaunchAgent or a Windows logon task. It records the new digest as soon as the binary is in place, so a failed launch check leaves `--status` checking the build you installed; rerun the same `--install` to finish. On macOS the first launch of a replaced binary can be refused, and launchd restarts it about 10 seconds later, so the installer waits up to 30 seconds after a new build. The second profile run should report zero updates. Reopen clients after active requests finish. Confirm one live reply per model family. The health checks verify the listener and authentication requirement. They cannot detect a provider login that has expired.
 
 To bypass a failed local router, use `--route m6` or `--route m6-2` after checking that host. Both profiles retain their login, other settings and T3 selections. The local router rejects management requests. Point T3 quota sources directly at the primary HTTPS address.
 
