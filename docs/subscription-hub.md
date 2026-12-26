@@ -8,6 +8,8 @@ The primary hub runs on m6 at `https://m6.royal-burbot.ts.net:8317` under the sy
 
 Each client runs a router on `127.0.0.1:18317`. It sends model traffic over verified HTTPS to m6, then to m6-2 when m6 is unreachable. Burnbutu is a client. The router checks each hub every ten seconds and returns to m6 after two successful checks. A failed connection can switch hosts before a request is sent. If a stream breaks, retry the interrupted turn. The router never resends a submitted request.
 
+When the system cannot resolve a hub name, the router asks Tailscale's resolver at `100.100.100.100` instead and still checks the hub's certificate against the name. This keeps it working while a VPN client, such as AWS VPN Client on the Mac, replaces the system DNS. If `/_hub/status` shows both hubs false during a VPN session, check `dig @100.100.100.100 m6.royal-burbot.ts.net` before suspecting the hubs.
+
 Build from `tools/hub-router` in this repository. Use Go 1.22 or newer. For Windows, build with `-ldflags="-s -w -H=windowsgui"` and name the output `router.exe`. Verify the SHA-256 digest against the trusted build before installation.
 
 ```sh
