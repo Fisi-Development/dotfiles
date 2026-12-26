@@ -21,6 +21,7 @@ import (
 const listen = "127.0.0.1:18317"
 const connectLimit = 3 * time.Second
 const lookupLimit = time.Second
+const staggerDelay = 300 * time.Millisecond
 
 type status struct {
 	Primary bool   `json:"primary"`
@@ -135,14 +136,64 @@ func (r *router) dial(ctx context.Context, network, addr string) (net.Conn, erro
 	if err != nil {
 		return nil, err
 	}
-	for _, ip := range ips {
-		var conn net.Conn
-		if conn, err = d.DialContext(ctx, network, net.JoinHostPort(ip, port)); err == nil {
-			return conn, nil
-		}
+	if len(ips) == 0 {
+		return nil, &net.DNSError{Err: "no addresses", Name: name, IsNotFound: true}
 	}
-	if err == nil {
-		err = &net.DNSError{Err: "no addresses", Name: name, IsNotFound: true}
+	return race(ctx, d.DialContext, network, ips, port)
+}
+
+type dialResult struct {
+	conn net.Conn
+	err  error
+}
+
+func race(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error), network string, ips []string, port string) (net.Conn, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make(chan dialResult, len(ips))
+	failed := make(chan struct{}, len(ips))
+	go func() {
+		for i, ip := range ips {
+			if i > 0 {
+				timer := time.NewTimer(staggerDelay)
+				select {
+				case <-timer.C:
+				case <-failed:
+					timer.Stop()
+				case <-ctx.Done():
+					timer.Stop()
+					for range ips[i:] {
+						results <- dialResult{err: ctx.Err()}
+					}
+					return
+				}
+			}
+			go func(addr string) {
+				conn, err := dial(ctx, network, addr)
+				if err != nil {
+					failed <- struct{}{}
+				}
+				results <- dialResult{conn, err}
+			}(net.JoinHostPort(ip, port))
+		}
+	}()
+	var err error
+	for n := range ips {
+		res := <-results
+		if res.err == nil {
+			cancel()
+			go func(left int) {
+				for ; left > 0; left-- {
+					if late := <-results; late.conn != nil {
+						late.conn.Close()
+					}
+				}
+			}(len(ips) - n - 1)
+			return res.conn, nil
+		}
+		if err == nil || ctx.Err() == nil {
+			err = res.err
+		}
 	}
 	return nil, err
 }

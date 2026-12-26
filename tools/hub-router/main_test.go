@@ -312,3 +312,33 @@ func TestStalledSystemResolver(t *testing.T) {
 	}
 	check(t, r, "a.hub.invalid")
 }
+
+func TestRaceSkipsStalledAddress(t *testing.T) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	released := make(chan struct{})
+	var d net.Dialer
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if strings.HasPrefix(addr, "[fd7a:") {
+			<-ctx.Done()
+			close(released)
+			return nil, ctx.Err()
+		}
+		return d.DialContext(ctx, network, addr)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), connectLimit)
+	defer cancel()
+	conn, err := race(ctx, dial, "tcp", []string{"fd7a:115c:a1e0::1", "127.0.0.1"}, port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	<-released
+	if ctx.Err() != nil {
+		t.Fatal("race used the whole connect budget")
+	}
+}
