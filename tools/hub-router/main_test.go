@@ -288,3 +288,27 @@ func TestFallbackResolver(t *testing.T) {
 		t.Fatal("request reached a hub whose certificate does not match")
 	}
 }
+
+func TestStalledSystemResolver(t *testing.T) {
+	var seenA, seenB atomic.Value
+	a, certA := namedServer(t, "a.hub.invalid", &seenA)
+	b, certB := namedServer(t, "b.hub.invalid", &seenB)
+	_, portA, _ := net.SplitHostPort(a.Listener.Addr().String())
+	_, portB, _ := net.SplitHostPort(b.Listener.Addr().String())
+	roots := x509.NewCertPool()
+	roots.AddCert(certA)
+	roots.AddCert(certB)
+	r := &router{hosts: [2]string{"a.hub.invalid:" + portA, "b.hub.invalid:" + portB}, tlsConfig: &tls.Config{RootCAs: roots}}
+	r.lookup = func(ctx context.Context, _ string) ([]string, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	r.fallback = func(_ context.Context, _ string) ([]string, error) {
+		return []string{"127.0.0.1"}, nil
+	}
+	r.poll()
+	if s, _ := r.snapshot(); !s.Primary || !s.Standby {
+		t.Fatalf("stalled system lookup left hubs down: %+v", s)
+	}
+	check(t, r, "a.hub.invalid")
+}

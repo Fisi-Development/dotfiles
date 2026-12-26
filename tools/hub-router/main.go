@@ -20,6 +20,7 @@ import (
 
 const listen = "127.0.0.1:18317"
 const connectLimit = 3 * time.Second
+const lookupLimit = time.Second
 
 type status struct {
 	Primary bool   `json:"primary"`
@@ -30,6 +31,7 @@ type status struct {
 type router struct {
 	hosts     [2]string
 	tlsConfig *tls.Config
+	lookup    func(context.Context, string) ([]string, error)
 	fallback  func(context.Context, string) ([]string, error)
 	pollMu    sync.Mutex
 	mu        sync.RWMutex
@@ -117,25 +119,45 @@ func modelPath(q *http.Request) bool {
 
 func (r *router) dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	d := &net.Dialer{Timeout: connectLimit}
-	conn, err := d.DialContext(ctx, network, addr)
+	name, port, err := net.SplitHostPort(addr)
+	if r.fallback == nil || err != nil || net.ParseIP(name) != nil {
+		return d.DialContext(ctx, network, addr)
+	}
+	lookup := r.lookup
+	if lookup == nil {
+		lookup = net.DefaultResolver.LookupHost
+	}
+	ips, err := bounded(ctx, lookup, name)
 	var dnsErr *net.DNSError
-	if err == nil || r.fallback == nil || !errors.As(err, &dnsErr) {
-		return conn, err
+	if err != nil && errors.As(err, &dnsErr) {
+		ips, err = bounded(ctx, r.fallback, name)
 	}
-	name, port, splitErr := net.SplitHostPort(addr)
-	if splitErr != nil {
-		return nil, err
-	}
-	ips, lookupErr := r.fallback(ctx, name)
-	if lookupErr != nil {
+	if err != nil {
 		return nil, err
 	}
 	for _, ip := range ips {
-		if conn, dialErr := d.DialContext(ctx, network, net.JoinHostPort(ip, port)); dialErr == nil {
+		var conn net.Conn
+		if conn, err = d.DialContext(ctx, network, net.JoinHostPort(ip, port)); err == nil {
 			return conn, nil
 		}
 	}
+	if err == nil {
+		err = &net.DNSError{Err: "no addresses", Name: name, IsNotFound: true}
+	}
 	return nil, err
+}
+
+func bounded(ctx context.Context, lookup func(context.Context, string) ([]string, error), name string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, lookupLimit)
+	defer cancel()
+	ips, err := lookup(ctx, name)
+	if err != nil && ctx.Err() != nil {
+		var dnsErr *net.DNSError
+		if !errors.As(err, &dnsErr) {
+			err = &net.DNSError{Err: err.Error(), Name: name, IsTimeout: true}
+		}
+	}
+	return ips, err
 }
 
 func (r *router) connect(ctx context.Context, host string) (net.Conn, error) {
