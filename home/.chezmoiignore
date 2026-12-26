@@ -152,3 +152,8 @@ AppData/**
 .profile
 .local/bin/python
 {{ end }}
+
+# Only m6 runs this combination of Btrfs cleanup and Harbor jobs.
+{{ if or (ne .chezmoi.os "linux") (ne .chezmoi.hostname "m6") }}
+.config/systemd
+{{ end }}
