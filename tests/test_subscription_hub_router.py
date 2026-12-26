@@ -96,6 +96,52 @@ class RouterTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'unmanaged'):
                 router.manage(self.home, self.source, hashlib.sha256(b'updated').hexdigest())
 
+    def test_failed_launch_check_keeps_receipt_with_installed_binary(self):
+        self.enterContext(patch.object(sys, 'platform', 'linux'))
+        self.enterContext(patch.object(router, 'ADDRESS', ('127.0.0.1', 0)))
+        root = self.home / '.local/share/subscription-hub-router'
+
+        def first(home, binary, install, changed):
+            server = self.endpoint()
+            server.reply = dict(primary=True, standby=False, chosen='m6.royal-burbot.ts.net')
+
+        with patch.object(router, 'linux', first):
+            router.manage(self.home, self.source, self.digest)
+        updated = hashlib.sha256(b'updated').hexdigest()
+        self.source.write_bytes(b'updated')
+        with patch.object(router, 'linux', side_effect=RuntimeError('not running')), \
+                self.assertRaisesRegex(RuntimeError, 'not running'):
+            router.manage(self.home, self.source, updated)
+        self.assertEqual((root / 'sha256').read_text().strip(), updated)
+        self.assertEqual((root / 'router').read_bytes(), b'updated')
+        self.source.write_bytes(b'third')
+        with patch.object(router, 'linux'):
+            router.manage(self.home, self.source, hashlib.sha256(b'third').hexdigest())
+        self.assertEqual((root / 'router').read_bytes(), b'third')
+
+    @unittest.skipUnless(hasattr(os, 'getuid'), 'needs Unix uid')
+    def test_mac_waits_for_keepalive_restart_after_replacing_binary(self):
+        binary = self.home / 'router'
+        path = self.home / 'Library/LaunchAgents' / (router.LABEL + '.plist')
+        clock = [0.0]
+        running = f'path = {path}\nprogram = {binary}\nstate = running'
+
+        def launchctl(*args, optional=False):
+            if args[1] != 'print':
+                return ''
+            if optional:
+                return 'state = running'
+            return running if clock[0] >= 11 else f'path = {path}\nprogram = {binary}\nstate = not running'
+
+        def advance(seconds):
+            clock[0] += seconds
+
+        with patch.object(router, 'command', side_effect=launchctl), \
+                patch.object(router.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(router.time, 'sleep', side_effect=advance):
+            router.mac(self.home, binary, True, True)
+        self.assertGreaterEqual(clock[0], 11)
+
     def test_registration_preserves_foreign_unit(self):
         path = self.home / router.UNIT
         path.write_bytes(b'not the router')
