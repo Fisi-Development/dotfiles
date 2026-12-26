@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -29,6 +30,7 @@ type status struct {
 type router struct {
 	hosts     [2]string
 	tlsConfig *tls.Config
+	fallback  func(context.Context, string) ([]string, error)
 	pollMu    sync.Mutex
 	mu        sync.RWMutex
 	up        [2]bool
@@ -39,7 +41,7 @@ type router struct {
 func (r *router) probe(host string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), connectLimit)
 	defer cancel()
-	tr := &http.Transport{TLSClientConfig: r.tlsConfig}
+	tr := &http.Transport{TLSClientConfig: r.tlsConfig, DialContext: r.dial}
 	defer tr.CloseIdleConnections()
 	for _, check := range []struct {
 		path string
@@ -113,9 +115,58 @@ func modelPath(q *http.Request) bool {
 	return false
 }
 
+func (r *router) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	d := &net.Dialer{Timeout: connectLimit}
+	conn, err := d.DialContext(ctx, network, addr)
+	var dnsErr *net.DNSError
+	if err == nil || r.fallback == nil || !errors.As(err, &dnsErr) {
+		return conn, err
+	}
+	name, port, splitErr := net.SplitHostPort(addr)
+	if splitErr != nil {
+		return nil, err
+	}
+	ips, lookupErr := r.fallback(ctx, name)
+	if lookupErr != nil {
+		return nil, err
+	}
+	for _, ip := range ips {
+		if conn, dialErr := d.DialContext(ctx, network, net.JoinHostPort(ip, port)); dialErr == nil {
+			return conn, nil
+		}
+	}
+	return nil, err
+}
+
 func (r *router) connect(ctx context.Context, host string) (net.Conn, error) {
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: connectLimit}, Config: r.tlsConfig}
-	return d.DialContext(ctx, "tcp", host)
+	ctx, cancel := context.WithTimeout(ctx, connectLimit)
+	defer cancel()
+	raw, err := r.dial(ctx, "tcp", host)
+	if err != nil {
+		return nil, err
+	}
+	name, _, _ := net.SplitHostPort(host)
+	config := r.tlsConfig.Clone()
+	if config == nil {
+		config = &tls.Config{}
+	}
+	if config.ServerName == "" {
+		config.ServerName = name
+	}
+	conn := tls.Client(raw, config)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		raw.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+func tailscaleLookup() func(context.Context, string) ([]string, error) {
+	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, network, "100.100.100.100:53")
+	}}
+	return resolver.LookupHost
 }
 
 func (r *router) ServeHTTP(w http.ResponseWriter, q *http.Request) {
@@ -181,7 +232,7 @@ func main() {
 	if err != nil {
 		os.Exit(1)
 	}
-	r := &router{hosts: [2]string{"m6.royal-burbot.ts.net:8317", "m6-2.royal-burbot.ts.net:8317"}}
+	r := &router{hosts: [2]string{"m6.royal-burbot.ts.net:8317", "m6-2.royal-burbot.ts.net:8317"}, fallback: tailscaleLookup()}
 	r.poll()
 	go func() {
 		tick := time.NewTicker(10 * time.Second)

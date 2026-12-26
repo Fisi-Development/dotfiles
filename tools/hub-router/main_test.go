@@ -2,17 +2,24 @@ package main
 
 import (
 	"bufio"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type hub struct {
@@ -203,5 +210,81 @@ func TestWebsocket(t *testing.T) {
 	fmt.Fprint(c, "frame\n")
 	if data, err := reader.ReadString('\n'); err != nil || data != "frame\n" {
 		t.Fatal(data, err)
+	}
+}
+
+func namedServer(t *testing.T, name string, seen *atomic.Value) (*httptest.Server, *x509.Certificate) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IsCA: true, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, _ := x509.ParseCertificate(der)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		seen.Store(q.TLS.ServerName)
+		switch q.URL.Path {
+		case "/healthz":
+			return
+		case "/v1/models":
+			if q.Header.Get("Authorization") == "" {
+				w.WriteHeader(401)
+				return
+			}
+		}
+		fmt.Fprint(w, name)
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	return srv, cert
+}
+
+func TestFallbackResolver(t *testing.T) {
+	var seenA, seenB atomic.Value
+	a, certA := namedServer(t, "a.hub.invalid", &seenA)
+	b, certB := namedServer(t, "b.hub.invalid", &seenB)
+	_, portA, _ := net.SplitHostPort(a.Listener.Addr().String())
+	_, portB, _ := net.SplitHostPort(b.Listener.Addr().String())
+	roots := x509.NewCertPool()
+	roots.AddCert(certA)
+	roots.AddCert(certB)
+	r := &router{hosts: [2]string{"a.hub.invalid:" + portA, "b.hub.invalid:" + portB}, tlsConfig: &tls.Config{RootCAs: roots}}
+	r.poll()
+	if s, _ := r.snapshot(); s.Primary || s.Standby {
+		t.Fatal("system lookup unexpectedly resolved test names")
+	}
+	r.fallback = func(_ context.Context, name string) ([]string, error) {
+		if strings.HasSuffix(name, ".hub.invalid") {
+			return []string{"127.0.0.1"}, nil
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+	}
+	r.poll()
+	if s, _ := r.snapshot(); !s.Primary || !s.Standby {
+		t.Fatalf("fallback did not mark hubs up: %+v", s)
+	}
+	check(t, r, "b.hub.invalid")
+	r.poll()
+	check(t, r, "a.hub.invalid")
+	if seenA.Load() != "a.hub.invalid" || seenB.Load() != "b.hub.invalid" {
+		t.Fatal(seenA.Load(), seenB.Load())
+	}
+	r.hosts[1] = "c.hub.invalid:" + portB
+	r.poll()
+	if s, _ := r.snapshot(); !s.Primary || s.Standby {
+		t.Fatalf("certificate for another name was accepted: %+v", s)
+	}
+	r.mu.Lock()
+	r.active = 1
+	r.up[1] = true
+	r.mu.Unlock()
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, request("POST", "/v1/messages"))
+	if w.Code == 200 && w.Body.String() == "b.hub.invalid" {
+		t.Fatal("request reached a hub whose certificate does not match")
 	}
 }
