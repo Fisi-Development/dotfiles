@@ -14,6 +14,12 @@ Claude imports the shared agreement and Neon reads it through `~/.gemini/AGENTS.
 
 Run `python3 ~/.agents/bin/codex_settings.py --check` (Windows uses `python`) to verify the 128-subagent ceiling. The apply hook preserves an existing `max_threads` alias. New configurations use `agents.max_concurrent_threads_per_session`. Codex 0.177.4 V2 counts the parent separately, giving 129 slots in a fresh session. For sustained tasks, select Persistent mode in a supported session or use `/goal` where available. This preference does not change permissions.
 
+### Bounded assignments
+
+The shared agreement and scoped work Codex instructions carry the same delegation rules. Resolve the light, scout and reviewer roles from the installed policy. Keep decisions and sign-off with the lead. A reproducible example and independent acceptance check distinguish a bounded task from open-ended implementation. OpenCode workers verify required files and respect read-only, patch-only and structured reply contracts. These instructions change no provider grant. Follow the company gateway, payload and review limits in the canonical policy.
+
+After a rollout, check the selected roles, required tools and the actual worker instructions as well as the generated Codex overrides. Existing coordinator sessions keep their prior instructions. Leave running lanes and saved contracts intact.
+
 ## Why Claude imports `~/AGENTS.md` by its real path
 
 Claude Code (checked on 2.1.302) has an `instructionFiles` setting whose default, `claude-md-or-agents-md`, loads AGENTS.md files as project instructions when no CLAUDE.md exists in the cwd's ancestors. Almost every session runs under the home folder, so in a repo without its own CLAUDE.md (Harbor, scratch folders) it picks up `~/AGENTS.md` too. It skips a file whose path is already loaded, but compares paths without resolving symlinks, and it compares content only against project files, not the user CLAUDE.md's imports.

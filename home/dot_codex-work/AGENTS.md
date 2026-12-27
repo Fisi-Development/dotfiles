@@ -10,6 +10,11 @@ Own the outcome through verification: keep goal, owner, next action, and blocker
 
 Search history on the current branch first. Across refs use `git log-code` (`git log --exclude='refs/t3/*' --all`). Include T3 checkpoints only for checkpoint work. Keep custom Cargo build directories outside the checkout.
 
+## Delegation
+
+- Prefer the light role for bounded edits, fixtures and routine swarm units with an independent check. Use scouts for read-only search. Resolve roles from `~/.agents/model-policy.toml` and honor explicit choices within grants. Give the worker required output paths and a concrete example. Keep ambiguous decisions, recovery, integration, benchmark sign-off and final acceptance with the frontier lead.
+- Verify the whole result. Inspect required files, reproduce a failure independently and protect a known-good case. For benchmarks separate missing jobs, hard cases and repeated misses. Assign distinct hypotheses. Worker votes and preliminary reviews cannot replace executable evidence or required cross-family review with repository access.
+
 <!-- private-owner-context:start -->
 ## Owner identity context
 
