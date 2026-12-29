@@ -50,9 +50,17 @@ rollout runs in two separate steps:
    to preview and `--apply --install-requirements` to write (on Windows, run
    `python "$HOME\.agents\install-authorization-policy.py" --apply --install-requirements`
    from an elevated shell).
+The installer refreshes existing Claude Hub personal settings alongside the
+default profile. It leaves the Hub environment, hooks and custom entries in
+place and makes no plaintext settings backups. On first adoption the pair of
+generated entries must match the recorded default pair, the current policy,
+or the known copies from dotfiles commits `b1cc527a` and `31bbf2db`. Unknown
+generated entries stop the install for reconciliation. Subsequent installs
+track the two profiles separately.
+
 For Claude, the installer embeds the policy in top-level `autoMode.environment`
 with `$defaults`. Claude's `allow` entry is
-extracted from the authorized-review, "Royal's GitHub repositories",
+extracted from the "Autonomous work", "GitLab MR comments", authorized-review, "Royal's GitHub repositories",
 "Telepathica commands", "Chezmoi rollout" and "Launch modes" sections, since
 `allow` entries are the classifier's exceptions to its soft blocks (External System Writes,
 Create Public Surface, Production Deploy).

@@ -724,6 +724,33 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(claude.read_text(), '{}')
         self.assertEqual(tomllib.loads(managed.read_text())['guardian_extra_policy'], PREAMBLE + POLICY)
 
+    def test_hub_claude_refreshes_copied_policy_without_copying_settings_or_credentials(self):
+        self.write('.claude/settings.json', '{}')
+        self.run_installer('--apply')
+        base = json.loads((self.home / '.claude/settings.json').read_bytes())
+        base['env'] = {'HUB_TEST': 'SECRET'}
+        base['autoMode']['allow'].insert(0, 'custom')
+        path = self.write('.claude-hub-personal/settings.json', json.dumps(base))
+        self.policy.write_text(POLICY.replace('For in-scope work', 'For approved work'))
+        self.run_installer('--apply')
+        updated = json.loads(path.read_bytes())
+        self.assertIn('For approved work', updated['autoMode']['allow'][-1])
+        self.assertIn('For approved work', updated['autoMode']['environment'][-1])
+        self.assertEqual(updated['autoMode']['allow'][:-1], ['custom', '$defaults'])
+        self.assertEqual(updated['env'], base['env'])
+        self.assertFalse(path.with_name('settings.json.before-shared-authorization').exists())
+        self.assertFalse((path.parent / 'CLAUDE.md').exists())
+        self.assertEqual(self.run_installer()['changed_paths'], [])
+        self.assertNotIn('SECRET', (self.home / '.agents/authorization-adapter-state.json').read_text())
+
+    def test_hub_claude_rejects_unrecognized_generated_policy(self):
+        path = self.write('.claude-hub-personal/settings.json', json.dumps({'autoMode': {
+            'allow': ['$defaults', '[shared-authorization-policy] not generated']}}))
+        before = path.read_bytes()
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_installer('--apply')
+        self.assertEqual(path.read_bytes(), before)
+
     def test_claude_allows_scoped_mr_comments_without_other_project_grants(self):
         path = self.write('.claude/settings.json', '{}')
         self.run_installer('--apply')
