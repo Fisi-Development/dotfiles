@@ -86,6 +86,10 @@ they were restored; the fifth, a citation, is under "Project action gates".
 
 ## Project action gates
 
+- On 29 Dec 2026 Royal asked to “remove the need to approve discussion posts”
+  and specified “GitLab merge request comments and replies”. See Harbor
+  docs/authorizations.md for the scope and exclusions.
+
 - Required approvals can include CODEOWNERS, cross-pod approval and any
   other applicable rule.
 - Examples of decisions reserved to Royal: a fee number, the FX freeze choice,
