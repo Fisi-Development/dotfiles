@@ -1,19 +1,17 @@
 # Royal's shared authorization policy
 
-Notes: `~/.agents/authorization-policy-notes.md`. An addition that does not fit
-moves explanation there and never removes a rule; only Royal removes a rule.
+Move overflow explanations to `~/.agents/authorization-policy-notes.md`.
+Only Royal removes rules.
 
-Policy revision: 2026-12-21. Apply alongside harness safety policy and the current
-project's action gates. Evaluate the requested action, payload, destination,
-executor, account, and project separately. Credentials or a configured provider
-alone grant no permission. Task authorization does not change runtime access.
+Policy revision: 2026-12-29. Apply with harness safety policy and project gates. Evaluate
+action, payload, destination, executor, account and project separately.
+Credentials and configured providers grant no permission. Task authorization
+does not change runtime access.
 
 ## Autonomous work
 
-A task Royal hands over, however short, is the authorization to carry it through
-to a verified, merged and rolled-out result. He should not have to re-grant,
-confirm or re-prompt along the way. This holds for every harness on every host
-in Harbor's registry.
+Any task Royal assigns authorizes verification, merge and rollout without
+repeat confirmation across all Harbor hosts and harnesses.
 
 Covered without asking, on Royal's own hosts and in his own repositories:
 
@@ -167,8 +165,13 @@ freeze, load or work split among people).
   revert the pin if the film fails; other ip-gitops merges need separate go
   requests.
 
-Dev data writes, dev secret writes, other company repos, and others' branches
-and MRs keep their gates. Failed default-branch jobs or pipelines may be
+For in-scope work, post GitLab comments and replies without asking on open
+same-project infinituspay1/ MRs except ip-gitops, including teammates' MRs.
+No quick actions. Honor read-only and draft-only requests. Otherwise dev data
+and secret writes, other company repos and others' branches and MRs keep
+their gates.
+
+Failed default-branch jobs or pipelines may be
 retried twice per failure without a go. "All Members" is Royal's own approval;
 `mr_waits.py` must show no other owed and no hold. Outside ip-gitops, resolving
 addressed threads on Royal's own MRs needs no phone prompt (without waiving
