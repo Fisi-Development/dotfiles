@@ -304,6 +304,28 @@ def managed_opencode_instruction(entry, home, targets):
         return None
     return None
 
+HUB_BOOTSTRAP_HASHES = {
+    ("10ad397ac87f634887ff4356ecd98fd4204f0ec9376dff3b388396e76f9e5da9",
+     "0d10fc5d8b7b6455dada65fb7f935051133c6c40fef2e417d270112f4dbe27d8"),
+    ("5cbbdf960eac524be5f2c0b841c78fb38ea88c659cc32b7012194f29748f6e08",
+     "d61460e911903ebd62a7560f7c8d9bfca75812166608abd990e6b2d553464d8d"),
+}
+
+
+def copied_hub_policy(auto, previous):
+    entries = {}
+    for key in ('environment', 'allow'):
+        values = auto.get(key, [])
+        if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+            raise ValueError('autoMode string list expected')
+        marked = [v for v in values if v.startswith('[shared-authorization-policy]')]
+        if len(marked) != 1:
+            return {}
+        entries[key] = marked[0]
+    hashes = tuple(hashlib.sha256(v.encode()).hexdigest() for v in entries.values())
+    return entries if entries == previous or hashes in HUB_BOOTSTRAP_HASHES else {}
+
+
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--home',type=pathlib.Path,default=pathlib.Path.home()); p.add_argument('--apply',action='store_true')
     p.add_argument('--guard-bin',type=pathlib.Path); p.add_argument('--updater-state',type=pathlib.Path)
@@ -406,13 +428,19 @@ def main():
         # Claude's classifier reads allow entries as exceptions to its block rules;
         # each grant that should lift a default block goes here.
         allow='\n\n'.join(section(t) for t in ('Autonomous work','GitLab MR comments','Authorized company GLM review',"Royal's GitHub repositories",'Telepathica commands','Chezmoi rollout','Launch modes'))
-        # One Claude home per host since 2026-10-13 (the Mac's ~/.claude-personal was
-        # merged into ~/.claude), so a stray recreated personal home is left alone.
-        for name in ('.claude',):
+        for name in ('.claude', '.claude-hub-personal'):
             root=home/name
             if not root.exists(): continue
-            path=root/'settings.json'; d=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}; auto=d.setdefault('autoMode',{})
+            path=root/'settings.json'
+            hub=name=='.claude-hub-personal'
+            if hub:
+                if not path.is_file(): continue
+                if root.is_symlink() or path.is_symlink(): raise ValueError('refusing linked hub settings')
+            d=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+            auto=d.setdefault('autoMode',{})
             saved=state.get(str(path.resolve()),{}); generated={}
+            if hub and not saved:
+                saved=copied_hub_policy(auto, state.get(str((home/'.claude/settings.json').resolve()),{}))
             for key,entry in [('environment','[shared-authorization-policy] '+content),('allow','[shared-authorization-policy] '+allow)]:
                 values=auto.get(key,['$defaults'])
                 if not isinstance(values,list) or any(not isinstance(v,str) for v in values): raise ValueError('autoMode string list expected')
@@ -425,6 +453,8 @@ def main():
                 auto[key]=values; generated[key]=entry
             nextstate[str(path.resolve())]=generated
             put(path,json.dumps(d,indent=2,ensure_ascii=False)+'\n')
+            nobackup.add(path.resolve())
+            if hub: continue
             # Claude sessions no longer import the whole policy (Royal, 7 Nov 2026,
             # move P0): the classifier keeps it in autoMode above. CLAUDE.md drops its
             # block only when it imports ~/AGENTS.md and that file (as planned here)
