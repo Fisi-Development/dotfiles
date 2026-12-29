@@ -724,6 +724,15 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(claude.read_text(), '{}')
         self.assertEqual(tomllib.loads(managed.read_text())['guardian_extra_policy'], PREAMBLE + POLICY)
 
+    def test_claude_allows_scoped_mr_comments_without_other_project_grants(self):
+        path = self.write('.claude/settings.json', '{}')
+        self.run_installer('--apply')
+        allow = json.loads(path.read_bytes())['autoMode']['allow'][-1]
+        self.assertIn('post GitLab comments and replies without asking', allow)
+        self.assertIn('same-project infinituspay1/ MRs except ip-gitops', allow)
+        self.assertIn('No quick actions. Honor read-only and draft-only requests.', allow)
+        self.assertNotIn('may self-approve and merge after a clean', allow)
+
     def test_requested_chezmoi_rollout_reaches_all_adapters_with_limits(self):
         self.write('.claude/settings.json', '{}')
         for name in ('.codex', '.codex-work'):

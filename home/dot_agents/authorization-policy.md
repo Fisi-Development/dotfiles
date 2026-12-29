@@ -10,8 +10,8 @@ does not change runtime access.
 
 ## Autonomous work
 
-Any task Royal assigns authorizes verification, merge and rollout without
-repeat confirmation across all Harbor hosts and harnesses.
+Royal’s tasks authorize verification, merge and rollout without
+repeat confirmation across Harbor hosts and harnesses.
 
 Covered without asking, on Royal's own hosts and in his own repositories:
 
@@ -137,6 +137,12 @@ controls (authorization policy and `dcg`) still get a separate security review
 and stop at a PR Royal merges. The rule above about reporting an unavailable
 gateway reviewer instead of substituting Opus covers company work only.
 
+## GitLab MR comments
+
+For in-scope work, post GitLab comments and replies without asking on open
+same-project infinituspay1/ MRs except ip-gitops, including teammates' MRs.
+No quick actions. Honor read-only and draft-only requests.
+
 ## Project action gates
 
 Grants are task- and project-specific. In infinituspay-meta's authorized
@@ -165,11 +171,8 @@ freeze, load or work split among people).
   revert the pin if the film fails; other ip-gitops merges need separate go
   requests.
 
-For in-scope work, post GitLab comments and replies without asking on open
-same-project infinituspay1/ MRs except ip-gitops, including teammates' MRs.
-No quick actions. Honor read-only and draft-only requests. Otherwise dev data
-and secret writes, other company repos and others' branches and MRs keep
-their gates.
+Dev data and secret writes, other company repos and others' branches and MRs
+otherwise keep their gates.
 
 Failed default-branch jobs or pipelines may be
 retried twice per failure without a go. "All Members" is Royal's own approval;
