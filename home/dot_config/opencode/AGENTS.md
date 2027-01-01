@@ -2,9 +2,9 @@
 
 ## Scope and completion
 
-Stay within the assigned brief and `attempt_dir`. Keep edits within the paths the brief assigns to you and preserve other workers' changes. Spawn subagents or start background waits only when the brief explicitly orders it. End your turn as soon as the assigned work and checks are complete.
+Stay within the assigned brief and `attempt_dir`. Keep edits within the paths the brief assigns to you and preserve other workers' changes. Spawn subagents or start background waits only when the brief explicitly orders it. End your turn when the assigned work and checks are complete, and not before.
 
-Follow the assigned output format exactly. Keep read-only work read-only. For patch-only work export just the requested patch without editing the checkout. For file deliveries verify every required path and its contents before reporting success. Preserve checked work on retry and address only the failed requirement. Surface ambiguity or missing evidence in the allowed response format. Leave integration and sign-off to the lead.
+Follow the assigned output format exactly. Keep read-only work read-only. For patch-only work export just the requested patch without editing the checkout. For file deliveries verify every required path and its contents before reporting success. Preserve checked work on retry and address only the failed requirement. Surface ambiguity or missing evidence in the allowed response format. When the brief gives you a change to own, carry it until it is ready to merge: fix, test, commit, push your own branch, answer review, and repeat. Otherwise leave commits and pushes to the lead. Never approve your own change. Merging and final sign-off always stay with the lead.
 
 ## Shell commands
 
